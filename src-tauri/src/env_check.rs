@@ -1,0 +1,300 @@
+use crate::config::AppConfig;
+use crate::paths::{adb_bin, avdmanager_bin, emulator_bin, scrcpy_bin, sdkmanager_bin, validate_android_path, PathValidation};
+use serde::Serialize;
+use serde_json::Value;
+use std::path::Path;
+use std::process::Command;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolStatus {
+    pub name: String,
+    pub installed: bool,
+    pub path: String,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveInfo {
+    pub letter: String,
+    pub root: String,
+    pub label: String,
+    pub free_gb: f64,
+    pub total_gb: Option<f64>,
+    pub is_system: bool,
+    pub recommended: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentReport {
+    pub platform: String,
+    pub sdk_path_check: PathValidation,
+    pub avd_path_check: PathValidation,
+    pub virtualization_ok: Option<bool>,
+    pub virtualization_note: String,
+    pub disk_free_gb: Option<f64>,
+    pub drives: Vec<DriveInfo>,
+    pub recommended_root: String,
+    pub tools: Vec<ToolStatus>,
+    pub installed_images: Vec<String>,
+}
+
+const MIN_NON_SYSTEM_FREE_GB: f64 = 5.0;
+
+fn round1(gb: f64) -> f64 {
+    (gb * 10.0).round() / 10.0
+}
+
+/// Возвращает список локальных дисков Windows с объёмом свободного места.
+/// По умолчанию рекомендуется не-системный диск (не C:) с наибольшим свободным местом.
+pub fn list_windows_drives() -> Vec<DriveInfo> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let ps = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,VolumeName,FreeSpace,Size | ConvertTo-Json -Compress",
+        ])
+        .output();
+
+    let Ok(out) = ps else {
+        return Vec::new();
+    };
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    let parsed: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    let items: Vec<Value> = match parsed {
+        Value::Array(arr) => arr,
+        obj @ Value::Object(_) => vec![obj],
+        _ => Vec::new(),
+    };
+
+    let sys_drive = std::env::var("SystemDrive")
+        .unwrap_or_else(|_| "C:".to_string())
+        .trim_end_matches('\\')
+        .to_uppercase();
+
+    let mut drives: Vec<DriveInfo> = items
+        .into_iter()
+        .filter_map(|item| {
+            let dev = item.get("DeviceID")?.as_str()?.trim().to_uppercase();
+            if dev.len() != 2 || !dev.ends_with(':') {
+                return None;
+            }
+            let free_bytes = item.get("FreeSpace").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let total_bytes = item.get("Size").and_then(|v| v.as_f64());
+            let label = item
+                .get("VolumeName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let is_system = dev == sys_drive;
+            Some(DriveInfo {
+                root: format!("{dev}\\"),
+                letter: dev.chars().next()?.to_string(),
+                label,
+                free_gb: round1(free_bytes / 1_073_741_824.0),
+                total_gb: total_bytes.map(|b| round1(b / 1_073_741_824.0)),
+                is_system,
+                recommended: false,
+            })
+        })
+        .collect();
+
+    // Сначала сортируем по убыванию свободного места, но системный диск C:
+    // выбираем только если нет другого локального диска с достаточным объёмом.
+    let best_non_system_idx = drives
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| !d.is_system && d.free_gb >= MIN_NON_SYSTEM_FREE_GB)
+        .max_by(|(_, a), (_, b)| a.free_gb.total_cmp(&b.free_gb))
+        .map(|(idx, _)| idx);
+
+    let fallback_idx = drives
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| !d.is_system)
+        .max_by(|(_, a), (_, b)| a.free_gb.total_cmp(&b.free_gb))
+        .or_else(|| {
+            drives
+                .iter()
+                .enumerate()
+                .max_by(|(_, a), (_, b)| a.free_gb.total_cmp(&b.free_gb))
+        })
+        .map(|(idx, _)| idx);
+
+    if let Some(idx) = best_non_system_idx.or(fallback_idx) {
+        drives[idx].recommended = true;
+    }
+
+    drives.sort_by(|a, b| {
+        b.recommended
+            .cmp(&a.recommended)
+            .then_with(|| a.is_system.cmp(&b.is_system))
+            .then_with(|| b.free_gb.total_cmp(&a.free_gb))
+    });
+    drives
+}
+
+/// Подбирает папку по умолчанию (`D:\Android`, `E:\Android` и т.д.) на самом
+/// свободном не-системном диске Windows, чтобы не переполнять диск C:.
+pub fn recommended_android_base() -> String {
+    let drives = list_windows_drives();
+    if let Some(best) = drives.iter().find(|d| d.recommended).or_else(|| drives.first()) {
+        return format!("{}:\\Android", best.letter);
+    }
+    "D:\\Android".to_string()
+}
+
+fn check_version(bin: &Path, args: &[&str]) -> Option<String> {
+    if !bin.exists() {
+        return None;
+    }
+    let out = Command::new(bin).args(args).output().ok()?;
+    let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    txt.lines().next().map(|l| l.trim().to_string())
+}
+
+fn detect_windows_virtualization() -> (Option<bool>, String) {
+    if !cfg!(windows) {
+        return (None, "Проверка WHPX/Hyper-V выполняется только на Windows.".into());
+    }
+    let ps = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "(Get-CimInstance -ClassName Win32_ComputerSystem).HypervisorPresent",
+        ])
+        .output();
+    if let Ok(out) = ps {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_lowercase();
+        if s == "true" {
+            return (Some(true), "Аппаратная виртуализация (Hyper-V / WHPX) активна.".into());
+        }
+        if s == "false" {
+            return (
+                Some(false),
+                "WHPX / Hyper-V выключен. Включите «Платформа низкоуровневой оболочки Windows» в компонентах Windows и VT-x/AMD-V в BIOS.".into(),
+            );
+        }
+    }
+    (None, "Не удалось автоматически проверить WHPX. Убедитесь, что виртуализация включена в BIOS.".into())
+}
+
+fn list_installed_system_images(sdk_root: &str) -> Vec<String> {
+    let base = Path::new(sdk_root).join("system-images");
+    let mut found = Vec::new();
+    if let Ok(apis) = std::fs::read_dir(&base) {
+        for api in apis.flatten() {
+            if !api.path().is_dir() {
+                continue;
+            }
+            if let Ok(tags) = std::fs::read_dir(api.path()) {
+                for tag in tags.flatten() {
+                    if !tag.path().is_dir() {
+                        continue;
+                    }
+                    if let Ok(abis) = std::fs::read_dir(tag.path()) {
+                        for abi in abis.flatten() {
+                            if abi.path().is_dir() {
+                                found.push(format!(
+                                    "system-images;{};{};{}",
+                                    api.file_name().to_string_lossy(),
+                                    tag.file_name().to_string_lossy(),
+                                    abi.file_name().to_string_lossy()
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+pub fn inspect_environment(cfg: &AppConfig) -> EnvironmentReport {
+    let sdk_path_check = validate_android_path(&cfg.sdk_root);
+    let avd_path_check = validate_android_path(&cfg.avd_home);
+    let (virtualization_ok, virtualization_note) = detect_windows_virtualization();
+    let drives = list_windows_drives();
+    let recommended_root = if cfg!(windows) {
+        recommended_android_base()
+    } else {
+        "/tmp/pos-droid-android".to_string()
+    };
+
+    let target_letter = cfg
+        .sdk_root
+        .chars()
+        .next()
+        .map(|c| c.to_ascii_uppercase().to_string())
+        .unwrap_or_default();
+    let disk_free_gb = drives
+        .iter()
+        .find(|d| d.letter.eq_ignore_ascii_case(&target_letter))
+        .map(|d| d.free_gb);
+
+    let adb = adb_bin(&cfg.sdk_root);
+    let emu = emulator_bin(&cfg.sdk_root);
+    let sdkm = sdkmanager_bin(&cfg.sdk_root);
+    let avdm = avdmanager_bin(&cfg.sdk_root);
+    let scrcpy = scrcpy_bin(&cfg.sdk_root);
+
+    let tools = vec![
+        ToolStatus {
+            name: "adb (platform-tools)".into(),
+            installed: adb.exists(),
+            path: adb.to_string_lossy().to_string(),
+            version: check_version(&adb, &["version"]),
+        },
+        ToolStatus {
+            name: "emulator".into(),
+            installed: emu.exists(),
+            path: emu.to_string_lossy().to_string(),
+            version: check_version(&emu, &["-version"]),
+        },
+        ToolStatus {
+            name: "sdkmanager (cmdline-tools)".into(),
+            installed: sdkm.exists(),
+            path: sdkm.to_string_lossy().to_string(),
+            version: None,
+        },
+        ToolStatus {
+            name: "avdmanager (cmdline-tools)".into(),
+            installed: avdm.exists(),
+            path: avdm.to_string_lossy().to_string(),
+            version: None,
+        },
+        ToolStatus {
+            name: "scrcpy (телефон по USB/Wi-Fi)".into(),
+            installed: scrcpy.exists(),
+            path: scrcpy.to_string_lossy().to_string(),
+            version: check_version(&scrcpy, &["--version"]),
+        },
+    ];
+
+    EnvironmentReport {
+        platform: std::env::consts::OS.to_string(),
+        sdk_path_check,
+        avd_path_check,
+        virtualization_ok,
+        virtualization_note,
+        disk_free_gb,
+        drives,
+        recommended_root,
+        tools,
+        installed_images: list_installed_system_images(&cfg.sdk_root),
+    }
+}
