@@ -27,10 +27,10 @@ import type {
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: typeof Smartphone }[] = [
   { id: 'devices', label: 'Устройства', icon: Smartphone },
-  { id: 'control', label: 'Пульт и APK', icon: Terminal },
-  { id: 'logs', label: 'Логи (logcat)', icon: ScrollText },
-  { id: 'setup', label: 'Компоненты SDK', icon: HardDriveDownload },
-  { id: 'api', label: 'API для POS agent', icon: Cable },
+  { id: 'control', label: 'Пульт', icon: Terminal },
+  { id: 'logs', label: 'Логи', icon: ScrollText },
+  { id: 'setup', label: 'SDK', icon: HardDriveDownload },
+  { id: 'api', label: 'API', icon: Cable },
 ];
 
 export function App() {
@@ -109,7 +109,10 @@ export function App() {
     };
   }, [sdkBusy, client]);
 
-  const runAction = async (fn: () => Promise<string | void>, successMsg?: string): Promise<boolean> => {
+  const runAction = async (
+    fn: () => Promise<string | void>,
+    successMsg?: string,
+  ): Promise<boolean> => {
     setBusy(true);
     try {
       const result = await fn();
@@ -153,25 +156,19 @@ export function App() {
     });
   };
 
-  const activeNav = NAV_ITEMS.find((i) => i.id === section) ?? NAV_ITEMS[0];
-
-  const modeLabel =
-    client.mode === 'tauri'
-      ? 'Локальный движок Tauri'
-      : client.mode === 'http'
-        ? 'Подключено по HTTP API'
-        : 'Предпросмотр интерфейса';
+  const isViewportLocked = section === 'api' || section === 'logs';
 
   return (
-    <div className="flex min-h-screen bg-[#f6f7f9] text-slate-900 dark:bg-[#0f131a] dark:text-[#e6edf5]">
-      <aside className="hidden w-[252px] shrink-0 flex-col border-r border-slate-200 bg-white md:flex dark:border-slate-800 dark:bg-[#121720]">
-        <div className="flex h-14 items-center border-b border-slate-200 px-5 dark:border-slate-800">
-          <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 dark:text-white">
-            POS Droid
-          </span>
-        </div>
+    <div className="flex h-screen flex-col overflow-hidden bg-[#f4f6f8] text-slate-900 dark:bg-[#0d1117] dark:text-[#e6edf5]">
+      <header className="flex h-[42px] shrink-0 items-center justify-between gap-4 border-b border-slate-200/90 bg-white px-3.5 dark:border-[#1f2733] dark:bg-[#11161f]">
+        <span className="text-[13px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 dark:text-white">
+          POS Droid
+        </span>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Разделы POS Droid">
+        <nav
+          aria-label="Разделы POS Droid"
+          className="flex h-full min-w-0 items-center gap-0.5 overflow-x-auto"
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -180,88 +177,60 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`relative flex h-full items-center gap-1.5 px-2.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#22a06b]/12 text-[#167a50] dark:bg-[#22a06b]/15 dark:text-[#5ad49a]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                    ? 'text-[#167a50] dark:text-[#5ad49a]'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{item.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-2 bottom-0 h-[1.5px] rounded-t bg-[#22a06b]"
+                  />
+                )}
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 px-5 py-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          <div>{modeLabel}</div>
-          <div className="mt-1 font-mono tabular-nums">
-            127.0.0.1:{config.apiPort}
-          </div>
-        </div>
-      </aside>
+        <button
+          type="button"
+          onClick={() => setDark((d) => !d)}
+          aria-label="Переключить тему"
+          title={dark ? 'Светлая тема' : 'Тёмная тема'}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-[#242f3d] dark:text-slate-400 dark:hover:bg-[#1a222f] dark:hover:text-slate-100"
+        >
+          {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+        </button>
+      </header>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between gap-8 border-b border-slate-200 bg-white px-6 dark:border-slate-800 dark:bg-[#121720]">
-          <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="font-semibold text-slate-500 whitespace-nowrap shrink-0 md:hidden dark:text-slate-400">
-              POS Droid /
-            </span>
-            <span className="truncate text-slate-500 dark:text-slate-400">
-              POS Droid
-            </span>
-            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-              /
-            </span>
-            <span className="truncate font-medium text-slate-900 dark:text-slate-100">
-              {activeNav.label}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDark((d) => !d)}
-              aria-label="Переключить тему"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-            >
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-          </div>
-        </header>
-
-        <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 md:hidden dark:border-slate-800 dark:bg-[#121720]">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSection(item.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
-                section === item.id
-                  ? 'bg-[#22a06b]/15 text-[#167a50] dark:text-[#5ad49a]'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-
-        <main className="mx-auto w-full max-w-[1200px] flex-1 p-6 md:p-8">
+      <main
+        className={`flex min-h-0 flex-1 flex-col px-3.5 py-3 ${
+          isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto'
+        }`}
+      >
+        <div
+          className={`mx-auto flex w-full max-w-[1040px] flex-col ${
+            isViewportLocked ? 'min-h-0 flex-1' : ''
+          }`}
+        >
           {notice && (
             <div
               role="status"
-              className={`mb-6 flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-sm ${
+              className={`mb-2.5 flex shrink-0 items-center justify-between gap-3 rounded-md border px-2.5 py-1.5 text-[12px] ${
                 notice.kind === 'error'
                   ? 'border-red-200 bg-red-50 text-[#b91c1c] dark:border-red-900/60 dark:bg-red-950/40 dark:text-[#fca5a5]'
-                  : 'border-emerald-200 bg-emerald-50 text-[#166534] dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-[#86efac]'
+                  : 'border-emerald-200 bg-emerald-50 text-[#166534] dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-[#86efac]'
               }`}
             >
-              <span>{notice.text}</span>
+              <span className="min-w-0 truncate">{notice.text}</span>
               <button
                 type="button"
                 onClick={() => setNotice(null)}
-                className="text-xs font-medium opacity-80 hover:opacity-100 whitespace-nowrap shrink-0"
+                className="text-[11px] font-medium opacity-80 hover:opacity-100 whitespace-nowrap shrink-0"
               >
                 Закрыть
               </button>
@@ -337,9 +306,15 @@ export function App() {
               onSendKey={(key) => void runAction(() => client.sendKey(selectedSerial, key))}
               onTap={(x, y) => void runAction(() => client.tap(selectedSerial, x, y))}
               onInputText={(text) => void runAction(() => client.inputText(selectedSerial, text))}
-              onInstallApk={(apkPath) => void runAction(() => client.installApk(selectedSerial, apkPath))}
-              onLaunchPackage={(pkg) => void runAction(() => client.launchPackage(selectedSerial, pkg))}
-              onClearPackage={(pkg) => void runAction(() => client.clearPackage(selectedSerial, pkg))}
+              onInstallApk={(apkPath) =>
+                void runAction(() => client.installApk(selectedSerial, apkPath))
+              }
+              onLaunchPackage={(pkg) =>
+                void runAction(() => client.launchPackage(selectedSerial, pkg))
+              }
+              onClearPackage={(pkg) =>
+                void runAction(() => client.clearPackage(selectedSerial, pkg))
+              }
               onDumpUi={() =>
                 void runAction(async () => {
                   const xml = await client.getUiXml(selectedSerial);
@@ -400,8 +375,8 @@ export function App() {
               }
             />
           )}
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

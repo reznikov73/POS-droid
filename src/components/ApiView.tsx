@@ -44,72 +44,71 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/90 pb-2 dark:border-[#1f2733]">
+        <div className="min-w-0">
+          <h1 className="text-[14px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             API для POS agent
+            <span className="ml-2 font-normal text-[11.5px] text-slate-500 dark:text-slate-400">
+              строго 127.0.0.1 · Bearer-авторизация
+            </span>
           </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Локальный HTTP-сервер слушает только <span className="font-mono">127.0.0.1</span> и требует Bearer-токен.
-          </p>
         </div>
         <button
           type="button"
           disabled={mode !== 'tauri'}
           onClick={onRegenerateToken}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:bg-[#1a222f]"
         >
-          <KeyRound className="h-4 w-4" />
+          <KeyRound className="h-3 w-3" />
           Обновить токен
         </button>
       </div>
 
-      <section className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#151b24]">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Базовый адрес
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <code className="truncate font-mono text-sm text-slate-900 tabular-nums dark:text-slate-100">
-              {baseUrl}
-            </code>
-            <button
-              type="button"
-              onClick={() => copy(baseUrl, 'Адрес API')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#22a06b] hover:underline whitespace-nowrap shrink-0"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              Копировать
-            </button>
-          </div>
+      <section className="grid shrink-0 divide-y divide-slate-200/90 overflow-hidden rounded-lg border border-slate-200/90 bg-white sm:grid-cols-[auto_1fr] sm:divide-x sm:divide-y-0 dark:divide-[#1f2733] dark:border-[#1f2733] dark:bg-[#131922]">
+        <div className="flex items-center justify-between gap-2.5 px-3 py-1.5">
+          <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0 dark:text-slate-400">
+            Адрес
+          </span>
+          <code className="font-mono text-[11.5px] text-slate-900 tabular-nums whitespace-nowrap dark:text-slate-100">
+            {baseUrl}
+          </code>
+          <button
+            type="button"
+            onClick={() => copy(baseUrl, 'Адрес API')}
+            title="Копировать адрес"
+            aria-label="Копировать адрес API"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[#22a06b] transition-colors hover:bg-[#22a06b]/12"
+          >
+            <Copy className="h-3 w-3" />
+          </button>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#151b24]">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Bearer-токен доступа
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <code className="truncate font-mono text-sm text-slate-900 dark:text-slate-100">
-              {config.apiToken}
-            </code>
-            <button
-              type="button"
-              onClick={() => copy(config.apiToken, 'Токен')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#22a06b] hover:underline whitespace-nowrap shrink-0"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              Копировать
-            </button>
-          </div>
+        <div className="flex min-w-0 items-center justify-between gap-2.5 px-3 py-1.5">
+          <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0 dark:text-slate-400">
+            Токен
+          </span>
+          <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-slate-900 dark:text-slate-100">
+            {config.apiToken}
+          </code>
+          <button
+            type="button"
+            onClick={() => copy(config.apiToken, 'Токен')}
+            title="Копировать токен"
+            aria-label="Копировать Bearer-токен"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#22a06b] transition-colors hover:bg-[#22a06b]/12 whitespace-nowrap shrink-0"
+          >
+            <Copy className="h-3 w-3" />
+            Копировать
+          </button>
         </div>
       </section>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.15fr]">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#151b24]">
-          <div className="border-b border-slate-200 px-4 py-3 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            Доступные команды ({API_ENDPOINTS.length})
+      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-[236px_1fr]">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200/90 bg-white dark:border-[#1f2733] dark:bg-[#131922]">
+          <div className="shrink-0 border-b border-slate-200/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-500 dark:border-[#1f2733] dark:text-slate-400">
+            Команды ({API_ENDPOINTS.length})
           </div>
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-[#1a222d]">
             {API_ENDPOINTS.map((ep) => {
               const active = ep.path === selected.path && ep.method === selected.method;
               return (
@@ -117,14 +116,14 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
                   key={`${ep.method}-${ep.path}`}
                   type="button"
                   onClick={() => setSelected(ep)}
-                  className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors ${
+                  className={`flex w-full items-start gap-2 px-2.5 py-1.5 text-left transition-colors ${
                     active
-                      ? 'bg-[#22a06b]/10 dark:bg-[#22a06b]/15'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      ? 'bg-[#22a06b]/10 dark:bg-[#22a06b]/14'
+                      : 'hover:bg-slate-50 dark:hover:bg-[#18202c]'
                   }`}
                 >
                   <span
-                    className={`w-11 shrink-0 font-mono text-xs font-semibold ${
+                    className={`mt-[1px] w-8 shrink-0 font-mono text-[10px] font-semibold ${
                       ep.method === 'POST'
                         ? 'text-[#d97706] dark:text-[#fbbf24]'
                         : 'text-[#22a06b] dark:text-[#4ade80]'
@@ -133,10 +132,10 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
                     {ep.method}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono text-xs font-medium text-slate-900 dark:text-slate-100">
+                    <div className="truncate font-mono text-[11.5px] font-medium text-slate-900 dark:text-slate-100">
                       {ep.path}
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="truncate text-[10.5px] text-slate-500 dark:text-slate-400">
                       {ep.summary}
                     </div>
                   </div>
@@ -146,32 +145,43 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
           </div>
         </section>
 
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#151b24]">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {selected.method} {selected.path}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200/90 bg-white dark:border-[#1f2733] dark:bg-[#131922]">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 px-3 py-2 dark:border-[#1f2733]">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`font-mono text-[10.5px] font-semibold ${
+                    selected.method === 'POST'
+                      ? 'text-[#d97706] dark:text-[#fbbf24]'
+                      : 'text-[#22a06b] dark:text-[#4ade80]'
+                  }`}
+                >
+                  {selected.method}
+                </span>
+                <h2 className="truncate font-mono text-[12.5px] font-semibold text-slate-900 dark:text-slate-100">
+                  {selected.path}
+                </h2>
+              </div>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                 {selected.summary}
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
+            <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 dark:bg-[#0d1117]">
               {(
                 [
                   { id: 'ts', label: 'TypeScript' },
                   { id: 'curl', label: 'curl' },
-                  { id: 'powershell', label: 'PowerShell' },
+                  { id: 'powershell', label: 'PS' },
                 ] as const
               ).map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setLang(item.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                     lang === item.id
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-[#1c2532] dark:text-slate-100'
+                      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                   }`}
                 >
                   {item.label}
@@ -180,18 +190,20 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
             </div>
           </div>
 
-          <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-4 font-mono text-xs leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-[#0f131a] dark:text-slate-200">
-            {snippet}
-          </pre>
+          <div className="min-h-0 flex-1 overflow-auto bg-slate-50/70 p-3 dark:bg-[#0b0f15]">
+            <pre className="font-mono text-[11.5px] leading-[1.55] text-slate-800 whitespace-pre dark:text-slate-200">
+              {snippet}
+            </pre>
+          </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            <span>Подробный контракт описан в docs/POS-DROID-AGENT-API.md</span>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200/90 px-3 py-1.5 text-[11px] text-slate-500 dark:border-[#1f2733] dark:text-slate-400">
+            <span className="truncate">Контракт: docs/POS-DROID-AGENT-API.md</span>
             <button
               type="button"
               onClick={() => copy(snippet, 'Пример запроса')}
-              className="inline-flex items-center gap-1.5 font-medium text-[#22a06b] hover:underline whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 font-medium text-[#22a06b] hover:underline whitespace-nowrap shrink-0"
             >
-              <Copy className="h-3.5 w-3.5" />
+              <Copy className="h-3 w-3" />
               Копировать пример
             </button>
           </div>

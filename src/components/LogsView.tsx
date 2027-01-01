@@ -11,7 +11,14 @@ interface LogsViewProps {
   onNotify: (msg: string) => void;
 }
 
-export function LogsView({ mode, selectedSerial, logs, busy, onLoadLogs, onNotify }: LogsViewProps) {
+export function LogsView({
+  mode,
+  selectedSerial,
+  logs,
+  busy,
+  onLoadLogs,
+  onNotify,
+}: LogsViewProps) {
   const [pkgFilter, setPkgFilter] = useState('');
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState<'all' | 'warn' | 'error' | 'crash'>('all');
@@ -21,7 +28,9 @@ export function LogsView({ mode, selectedSerial, logs, busy, onLoadLogs, onNotif
     return logs.filter((entry) => {
       if (level === 'crash' && !entry.isCrash) return false;
       if (level === 'error' && entry.level !== 'E' && !entry.isCrash) return false;
-      if (level === 'warn' && entry.level !== 'W' && entry.level !== 'E' && !entry.isCrash) return false;
+      if (level === 'warn' && entry.level !== 'W' && entry.level !== 'E' && !entry.isCrash) {
+        return false;
+      }
       if (needle && !entry.raw.toLowerCase().includes(needle)) return false;
       return true;
     });
@@ -39,50 +48,45 @@ export function LogsView({ mode, selectedSerial, logs, busy, onLoadLogs, onNotif
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 pb-2 dark:border-[#1f2733]">
+        <div className="min-w-0">
+          <h1 className="text-[14px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Логи (logcat)
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {selectedSerial ? `Устройство: ${selectedSerial}` : 'Выберите устройство для чтения logcat'}
-            <span aria-hidden="true"> · </span>
-            <span className="font-mono tabular-nums">{logs.length} строк</span>
-            {crashCount > 0 && (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className="text-[#dc2626] tabular-nums dark:text-[#f87171]">
-                  {crashCount} краш-маркеров
+            <span className="ml-2 font-mono text-[11px] font-normal text-slate-500 tabular-nums dark:text-slate-400">
+              {selectedSerial ? selectedSerial : 'устройство не выбрано'} · {logs.length} строк
+              {crashCount > 0 && (
+                <span className="ml-1.5 text-[#dc2626] dark:text-[#f87171]">
+                  · {crashCount} краш.
                 </span>
-              </>
-            )}
-          </p>
+              )}
+            </span>
+          </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             disabled={filtered.length === 0}
             onClick={copyForAgent}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:bg-[#1a222f]"
           >
-            <Copy className="h-4 w-4" />
-            Копировать для агента
+            <Copy className="h-3 w-3" />
+            Копировать
           </button>
           <button
             type="button"
             disabled={busy || mode === 'disconnected'}
             onClick={() => onLoadLogs(pkgFilter)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#22a06b] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#22a06b] px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-            Обновить логи
+            <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} />
+            Обновить
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex items-center gap-0.5 rounded-md bg-slate-200/70 p-0.5 dark:bg-[#131922]">
           {(
             [
               { id: 'all', label: 'Все' },
@@ -95,49 +99,47 @@ export function LogsView({ mode, selectedSerial, logs, busy, onLoadLogs, onNotif
               key={item.id}
               type="button"
               onClick={() => setLevel(item.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                 level === item.id
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#222c3a] dark:text-slate-100'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
               }`}
             >
               {item.label}
             </button>
           ))}
         </div>
-
         <input
           type="text"
           value={pkgFilter}
           onChange={(e) => setPkgFilter(e.target.value)}
-          placeholder="Фильтр пакета (например, ru.example)"
+          placeholder="Пакет (ru.example)"
           aria-label="Фильтр пакета"
-          className="min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-[#151b24] dark:text-slate-100"
+          className="h-7 min-w-[140px] flex-1 rounded-md border border-slate-200/90 bg-white px-2.5 font-mono text-[11.5px] text-slate-900 placeholder:text-slate-400 dark:border-[#1f2733] dark:bg-[#131922] dark:text-slate-100"
         />
-
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Поиск по тексту строки"
+          placeholder="Поиск по тексту"
           aria-label="Поиск по логам"
-          className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-[#151b24] dark:text-slate-100"
+          className="h-7 min-w-[140px] flex-1 rounded-md border border-slate-200/90 bg-white px-2.5 font-mono text-[11.5px] text-slate-900 placeholder:text-slate-400 dark:border-[#1f2733] dark:bg-[#131922] dark:text-slate-100"
         />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0b0e14]">
+      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200/90 bg-white dark:border-[#1f2733] dark:bg-[#0b0f15]">
         {filtered.length === 0 ? (
-          <div className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex h-full min-h-[160px] items-center justify-center px-4 text-center text-[12px] text-slate-500 dark:text-slate-400">
             {mode === 'disconnected'
-              ? 'Подключите локальный POS Droid, чтобы читать реальный поток logcat.'
-              : 'По текущему фильтру строк нет. Нажмите «Обновить логи» для нового снимка.'}
+              ? 'Подключите локальный POS Droid, чтобы читать поток logcat.'
+              : 'По фильтру строк нет. Нажмите «Обновить» для снимка.'}
           </div>
         ) : (
-          <div className="max-h-[540px] overflow-auto divide-y divide-slate-100 font-mono text-xs dark:divide-slate-800/60">
+          <div className="divide-y divide-slate-100 font-mono text-[11px] dark:divide-[#151c26]">
             {filtered.map((entry, idx) => (
               <div
                 key={idx}
-                className={`px-4 py-1.5 leading-relaxed whitespace-pre-wrap break-all ${
+                className={`px-2.5 py-[3px] leading-[1.45] whitespace-pre-wrap break-all ${
                   entry.isCrash
                     ? 'bg-red-50 text-[#b91c1c] dark:bg-red-950/40 dark:text-[#fca5a5]'
                     : entry.level === 'E'
