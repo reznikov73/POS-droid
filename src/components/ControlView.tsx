@@ -95,16 +95,18 @@ export function ControlView({
               ))}
             </select>
           )}
-          <button
-            type="button"
-            disabled={busy || mode === 'disconnected' || !selectedSerial}
-            onClick={() => onLaunchScrcpy(selectedSerial)}
-            title="Открыть живой экран через scrcpy"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:bg-[#1a222f]"
-          >
-            <Monitor className="h-3 w-3" />
-            scrcpy
-          </button>
+          {devices.find((d) => d.serial === selectedSerial)?.kind === 'physical' && (
+            <button
+              type="button"
+              disabled={busy || mode === 'disconnected' || !selectedSerial}
+              onClick={() => onLaunchScrcpy(selectedSerial)}
+              title="Открыть живой экран реального телефона через scrcpy"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+            >
+              <Monitor className="h-3 w-3" />
+              scrcpy
+            </button>
+          )}
           <button
             type="button"
             disabled={busy || mode === 'disconnected'}
@@ -126,7 +128,7 @@ export function ControlView({
         </div>
       </div>
 
-      <div className="grid items-start gap-3 sm:grid-cols-[188px_1fr] md:grid-cols-[210px_1fr]">
+      <div className="grid items-start gap-3 sm:grid-cols-[210px_1fr] md:grid-cols-[224px_1fr]">
         <div className="min-w-0 space-y-2">
           <div className="flex aspect-[9/19] max-h-[350px] w-full flex-col items-center justify-center overflow-hidden rounded-lg border border-slate-200/90 bg-slate-100 dark:border-[#1f2733] dark:bg-[#0b0f15]">
             {screenshotB64 ? (
