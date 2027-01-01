@@ -544,22 +544,25 @@ export function DevicesView({
                         <div className="flex items-center gap-2">
                           <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#22a06b]" />
                           <div className="min-w-0">
-                            <span className="font-medium text-slate-900 dark:text-slate-100">
+                            <span
+                              title={title}
+                              className="inline-block max-w-[200px] truncate align-bottom font-medium text-slate-900 dark:text-slate-100"
+                            >
                               {title}
                             </span>
-                            <span className="ml-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="block font-mono text-[10.5px] text-slate-500 sm:ml-2 sm:inline sm:text-[11px] dark:text-slate-400">
                               {d.serial}
                             </span>
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">
+                      <td className="px-3 py-1.5 whitespace-nowrap text-slate-600 dark:text-slate-300">
                         {d.kind === 'emulator' ? 'Эмулятор' : 'Телефон'}
                       </td>
-                      <td className="px-3 py-1.5 font-mono text-slate-600 tabular-nums dark:text-slate-300">
+                      <td className="px-3 py-1.5 whitespace-nowrap font-mono text-slate-600 tabular-nums dark:text-slate-300">
                         {d.androidVersion || '—'}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="px-3 py-1.5 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center gap-1.5 ${
                             d.state === 'device'

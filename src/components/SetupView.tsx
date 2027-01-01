@@ -69,7 +69,7 @@ export function SetupView({
   const step2Locked = mode === 'tauri' && !setup.hasCmdline;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 pb-2 dark:border-[#1f2733]">
         <div className="min-w-0">
           <h1 className="text-[14px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
@@ -416,7 +416,7 @@ export function SetupView({
                     {tool.installed ? 'Установлен' : mode === 'tauri' ? 'Не найден' : 'Windows'}
                   </span>
                 </td>
-                <td className="px-3 py-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <td className="px-3 py-1.5 font-mono text-[10.5px] break-all text-slate-500 dark:text-slate-400">
                   {tool.path}
                 </td>
               </tr>
@@ -440,7 +440,7 @@ export function SetupView({
                       : 'Windows'}
                 </span>
               </td>
-              <td className="px-3 py-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+              <td className="px-3 py-1.5 font-mono text-[10.5px] break-all text-slate-500 dark:text-slate-400">
                 {setup.hasImages
                   ? environment?.installedImages.join(', ')
                   : `${sdkRoot}\system-images\android-34\google_apis\x86_64`}

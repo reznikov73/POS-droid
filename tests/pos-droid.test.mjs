@@ -144,3 +144,16 @@ test('POS Droid v0.1.8: compact UI, logs/clear, tap-text, автоопрос з�
   assert.match(mcp, /protocolVersion/);
   assert.match(mcp, /tools\/call/);
 });
+
+test('POS Droid v0.1.9: полноценная иконка приложения и просторное окно без обрезки', () => {
+  const conf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
+  const win = conf.app.windows[0];
+  assert.ok(win.width >= 880 && win.height >= 600, 'Окно должно быть достаточно просторным');
+  assert.ok(Array.isArray(conf.bundle.icon) && conf.bundle.icon.includes('icons/icon.ico'));
+  for (const rel of conf.bundle.icon) {
+    const stat = fs.statSync(path.join(root, 'src-tauri', rel));
+    assert.ok(stat.size > 1000, `Иконка ${rel} не должна быть пустой заглушкой`);
+  }
+  assert.ok(fs.statSync(path.join(root, 'src/assets/icon.png')).size > 1000);
+  assert.ok(fs.statSync(path.join(root, 'public/favicon.png')).size > 1000);
+});

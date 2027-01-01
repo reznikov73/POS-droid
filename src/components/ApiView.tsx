@@ -104,7 +104,7 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
         </div>
       </section>
 
-      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-[224px_1fr]">
+      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-[216px_minmax(0,1fr)]">
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200/90 bg-white dark:border-[#1f2733] dark:bg-[#131922]">
           <div className="shrink-0 border-b border-slate-200/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-500 dark:border-[#1f2733] dark:text-slate-400">
             Команды ({API_ENDPOINTS.length})
@@ -192,7 +192,7 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto bg-slate-50/70 p-3 dark:bg-[#0b0f15]">
-            <pre className="font-mono text-[11.5px] leading-[1.55] text-slate-800 whitespace-pre dark:text-slate-200">
+            <pre className="font-mono text-[11px] leading-[1.55] text-slate-800 whitespace-pre-wrap break-all dark:text-slate-200">
               {snippet}
             </pre>
           </div>

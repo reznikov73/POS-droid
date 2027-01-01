@@ -8,6 +8,7 @@ import {
   Sun,
   Terminal,
 } from 'lucide-react';
+import appIcon from './assets/icon.png';
 import { ApiView } from './components/ApiView';
 import { ControlView } from './components/ControlView';
 import { DevicesView } from './components/DevicesView';
@@ -208,9 +209,9 @@ export function App() {
             onClick={() => setSection('devices')}
             title="POS Droid — Устройства"
             aria-label="POS Droid"
-            className="mb-1.5 flex h-7 w-7 items-center justify-center rounded-md bg-[#22a06b]/14 text-[12px] font-bold tracking-tight text-[#167a50] transition-colors hover:bg-[#22a06b]/22 dark:bg-[#22a06b]/18 dark:text-[#5ad49a]"
+            className="mb-1.5 flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg transition-transform hover:scale-105"
           >
-            P
+            <img src={appIcon} alt="POS Droid" className="h-8 w-8 object-contain" />
           </button>
 
           <nav aria-label="Разделы POS Droid" className="flex flex-col items-center gap-1">
@@ -268,7 +269,7 @@ export function App() {
                   : 'border-emerald-200 bg-emerald-50 text-[#166534] dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-[#86efac]'
               }`}
             >
-              <span className="min-w-0 truncate">{notice.text}</span>
+              <span className="min-w-0 break-words leading-snug">{notice.text}</span>
               <button
                 type="button"
                 onClick={() => setNotice(null)}

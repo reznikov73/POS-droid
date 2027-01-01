@@ -145,10 +145,22 @@ export const API_ENDPOINTS: ApiEndpointSpec[] = [
     query: '?serial=emulator-5554',
   },
   {
+    method: 'POST',
+    path: '/api/logs/clear',
+    summary: 'Очистка буфера logcat -c перед новым запуском',
+    body: { serial: 'emulator-5554' },
+  },
+  {
     method: 'GET',
     path: '/api/ui',
-    summary: 'Дерево элементов интерфейса (uiautomator dump XML)',
-    query: '?serial=emulator-5554',
+    summary: 'UI-дерево экрана (XML или сжатый JSON с compact=1)',
+    query: '?serial=emulator-5554&compact=1',
+  },
+  {
+    method: 'POST',
+    path: '/api/tap-text',
+    summary: 'Поиск элемента по тексту/id и клик по его центру',
+    body: { serial: 'emulator-5554', text: 'Войти' },
   },
   {
     method: 'POST',
