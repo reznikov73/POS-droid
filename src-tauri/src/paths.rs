@@ -90,6 +90,18 @@ pub fn resolve_tool(candidate: PathBuf, fallback_name: &str) -> String {
     }
 }
 
+/// Создаёт дочерний процесс без всплывающего чёрного окна консоли на Windows.
+pub fn silent_command<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

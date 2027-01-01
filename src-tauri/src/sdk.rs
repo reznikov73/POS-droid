@@ -1,11 +1,11 @@
 use crate::config::AppConfig;
-use crate::paths::{avdmanager_bin, sdkmanager_bin};
+use crate::paths::{avdmanager_bin, sdkmanager_bin, silent_command};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::fs::{self, File};
 use std::io::{Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Официальный архив Google Android Command-Line Tools для Windows.
 pub const CMDLINE_TOOLS_WIN_URL: &str =
@@ -110,7 +110,7 @@ pub fn install_sdk_packages(cfg: &AppConfig, packages: &[String]) -> Result<Stri
     if !bin.exists() {
         return Err("sdkmanager не найден. Сначала скачайте command-line tools.".into());
     }
-    let mut child = Command::new(&bin)
+    let mut child = silent_command(&bin)
         .env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .arg(format!("--sdk_root={}", cfg.sdk_root))
         .args(packages)
@@ -138,7 +138,7 @@ pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String,
         return Err("avdmanager не найден. Сначала установите command-line tools.".into());
     }
     let pkg = format!("system-images;android-{api_level};google_apis;x86_64");
-    let mut child = Command::new(&bin)
+    let mut child = silent_command(&bin)
         .env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .env("ANDROID_AVD_HOME", &cfg.avd_home)
         .args(["create", "avd", "-n", name.trim(), "-k", &pkg, "-d", "pixel_6", "--force"])

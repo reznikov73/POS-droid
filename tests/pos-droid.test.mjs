@@ -69,3 +69,16 @@ test('Rust-бэкенд переключает PowerShell на UTF-8 для ру
   const envRs = fs.readFileSync(path.join(root, 'src-tauri/src/env_check.rs'), 'utf8');
   assert.match(envRs, /\[Console\]::OutputEncoding\s*=\s*\[System\.Text\.Encoding\]::UTF8/);
 });
+
+test('Все дочерние процессы на Windows запускаются через silent_command (CREATE_NO_WINDOW)', () => {
+  const pathsRs = fs.readFileSync(path.join(root, 'src-tauri/src/paths.rs'), 'utf8');
+  assert.match(pathsRs, /const\s+CREATE_NO_WINDOW:\s*u32\s*=\s*0x0800_0000;/);
+  assert.match(pathsRs, /cmd\.creation_flags\(CREATE_NO_WINDOW\);/);
+
+  for (const rel of ['src-tauri/src/env_check.rs', 'src-tauri/src/adb.rs', 'src-tauri/src/sdk.rs']) {
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(!src.includes('Command::new('), `Найден прямой вызов Command::new в ${rel}`);
+    assert.ok(src.includes('silent_command('), `${rel} должен использовать silent_command`);
+  }
+});
+

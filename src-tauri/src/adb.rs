@@ -1,5 +1,5 @@
 use crate::config::AppConfig;
-use crate::paths::{adb_bin, emulator_bin, resolve_tool};
+use crate::paths::{adb_bin, emulator_bin, resolve_tool, silent_command};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::process::{Command, Stdio};
@@ -24,7 +24,7 @@ pub struct LogEntry {
 
 fn adb_cmd(cfg: &AppConfig) -> Command {
     let bin = resolve_tool(adb_bin(&cfg.sdk_root), "adb");
-    let mut cmd = Command::new(bin);
+    let mut cmd = silent_command(bin);
     cmd.env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .env("ANDROID_AVD_HOME", &cfg.avd_home);
     cmd
@@ -94,7 +94,7 @@ pub fn list_devices(cfg: &AppConfig) -> Result<Vec<DeviceInfo>, String> {
 
 pub fn list_avds(cfg: &AppConfig) -> Result<Vec<String>, String> {
     let bin = resolve_tool(emulator_bin(&cfg.sdk_root), "emulator");
-    let out = Command::new(bin)
+    let out = silent_command(bin)
         .env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .env("ANDROID_AVD_HOME", &cfg.avd_home)
         .arg("-list-avds")
@@ -117,7 +117,7 @@ pub fn start_avd(cfg: &AppConfig, name: &str, ram_mb: Option<u32>, headless: boo
     }
     let bin = resolve_tool(emulator_bin(&cfg.sdk_root), "emulator");
     let ram = ram_mb.unwrap_or(cfg.default_ram_mb).clamp(1536, 8192);
-    let mut cmd = Command::new(bin);
+    let mut cmd = silent_command(bin);
     cmd.env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .env("ANDROID_AVD_HOME", &cfg.avd_home)
         .arg("-avd")

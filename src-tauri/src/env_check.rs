@@ -1,9 +1,8 @@
 use crate::config::AppConfig;
-use crate::paths::{adb_bin, avdmanager_bin, emulator_bin, scrcpy_bin, sdkmanager_bin, validate_android_path, PathValidation};
+use crate::paths::{adb_bin, avdmanager_bin, emulator_bin, scrcpy_bin, sdkmanager_bin, silent_command, validate_android_path, PathValidation};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,7 +127,7 @@ pub fn list_windows_drives() -> Vec<DriveInfo> {
     }
     // Явно переключаем вывод PowerShell на UTF-8, иначе русские метки томов
     // в CP866/CP1251 превращаются в знаки вопроса ().
-    let ps = Command::new("powershell")
+    let ps = silent_command("powershell")
         .args([
             "-NoProfile",
             "-Command",
@@ -158,7 +157,7 @@ fn check_version(bin: &Path, args: &[&str]) -> Option<String> {
     if !bin.exists() {
         return None;
     }
-    let out = Command::new(bin).args(args).output().ok()?;
+    let out = silent_command(bin).args(args).output().ok()?;
     let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
     txt.lines().next().map(|l| l.trim().to_string())
 }
@@ -167,7 +166,7 @@ fn detect_windows_virtualization() -> (Option<bool>, String) {
     if !cfg!(windows) {
         return (None, "Проверка WHPX/Hyper-V выполняется только на Windows.".into());
     }
-    let ps = Command::new("powershell")
+    let ps = silent_command("powershell")
         .args([
             "-NoProfile",
             "-Command",
