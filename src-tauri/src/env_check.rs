@@ -38,6 +38,16 @@ pub struct EnvironmentReport {
     pub recommended_root: String,
     pub tools: Vec<ToolStatus>,
     pub installed_images: Vec<String>,
+    // Поля совместимости и готовности к сборке для POS agent.
+    pub sdk_root: String,
+    pub avd_home: String,
+    pub whpx_enabled: bool,
+    pub has_adb: bool,
+    pub has_emulator: bool,
+    pub platforms: Vec<String>,
+    pub build_tools: Vec<String>,
+    pub gradle_path: Option<String>,
+    pub blockers: Vec<String>,
 }
 
 const MIN_NON_SYSTEM_FREE_GB: f64 = 5.0;
@@ -221,6 +231,78 @@ fn list_installed_system_images(sdk_root: &str) -> Vec<String> {
     found
 }
 
+
+fn list_dir_names_sorted(dir: &Path, prefix: Option<&str>) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if !entry.path().is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if let Some(p) = prefix {
+                if !name.starts_with(p) {
+                    continue;
+                }
+            }
+            found.push(name);
+        }
+    }
+    found.sort();
+    found
+}
+
+fn find_gradle_binary() -> Option<String> {
+    let bin_name = if cfg!(windows) { "gradle.bat" } else { "gradle" };
+    // 1. PATH
+    if let Ok(path_var) = std::env::var("PATH") {
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        for dir in path_var.split(sep) {
+            if dir.trim().is_empty() {
+                continue;
+            }
+            let candidate = Path::new(dir.trim()).join(bin_name);
+            if candidate.is_file() {
+                return Some(candidate.to_string_lossy().to_string());
+            }
+        }
+    }
+    // 2. Кэш Gradle wrapper (~/.gradle/wrapper/dists/gradle-*/<hash>/gradle-*/bin/gradle.bat)
+    if let Some(home) = dirs::home_dir() {
+        let dists = home.join(".gradle").join("wrapper").join("dists");
+        if let Ok(vers) = std::fs::read_dir(&dists) {
+            let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+            for ver in vers.flatten() {
+                let ver_path = ver.path();
+                if !ver_path.is_dir() {
+                    continue;
+                }
+                if let Ok(hashes) = std::fs::read_dir(&ver_path) {
+                    for hash in hashes.flatten() {
+                        let hash_path = hash.path();
+                        if !hash_path.is_dir() {
+                            continue;
+                        }
+                        if let Ok(inner) = std::fs::read_dir(&hash_path) {
+                            for sub in inner.flatten() {
+                                let bin = sub.path().join("bin").join(bin_name);
+                                if bin.is_file() {
+                                    candidates.push(bin);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            candidates.sort();
+            if let Some(best) = candidates.pop() {
+                return Some(best.to_string_lossy().to_string());
+            }
+        }
+    }
+    None
+}
+
 pub fn inspect_environment(cfg: &AppConfig) -> EnvironmentReport {
     let sdk_path_check = validate_android_path(&cfg.sdk_root);
     let avd_path_check = validate_android_path(&cfg.avd_home);
@@ -282,6 +364,26 @@ pub fn inspect_environment(cfg: &AppConfig) -> EnvironmentReport {
         },
     ];
 
+    let platforms = list_dir_names_sorted(&Path::new(&cfg.sdk_root).join("platforms"), Some("android-"));
+    let build_tools = list_dir_names_sorted(&Path::new(&cfg.sdk_root).join("build-tools"), None);
+    let has_adb = adb.exists();
+    let has_emulator = emu.exists();
+    let whpx_enabled = virtualization_ok.unwrap_or(false);
+    let gradle_path = find_gradle_binary();
+    let mut blockers: Vec<String> = Vec::new();
+    if !has_adb {
+        blockers.push("adb не найден в sdkRoot/platform-tools".into());
+    }
+    if platforms.is_empty() {
+        blockers.push("не установлена ни одна Android-платформа (platforms/android-*)".into());
+    }
+    if build_tools.is_empty() {
+        blockers.push("не установлены build-tools".into());
+    }
+    if virtualization_ok == Some(false) {
+        blockers.push("WHPX/Hyper-V выключен (эмулятор может не запуститься или тормозить)".into());
+    }
+
     EnvironmentReport {
         platform: std::env::consts::OS.to_string(),
         sdk_path_check,
@@ -293,6 +395,15 @@ pub fn inspect_environment(cfg: &AppConfig) -> EnvironmentReport {
         recommended_root,
         tools,
         installed_images: list_installed_system_images(&cfg.sdk_root),
+        sdk_root: cfg.sdk_root.clone(),
+        avd_home: cfg.avd_home.clone(),
+        whpx_enabled,
+        has_adb,
+        has_emulator,
+        platforms,
+        build_tools,
+        gradle_path,
+        blockers,
     }
 }
 
