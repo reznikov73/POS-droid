@@ -48,9 +48,10 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/90 pb-2 dark:border-[#1f2733]">
         <div className="min-w-0">
           <h1 className="text-[14px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-            API для POS agent
-            <span className="ml-2 font-normal text-[11.5px] text-slate-500 dark:text-slate-400">
-              строго 127.0.0.1 · Bearer-авторизация
+            API
+            <span className="mx-1.5 font-normal text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
+            <span className="font-mono text-[12px] font-normal text-slate-500 tabular-nums dark:text-slate-400">
+              127.0.0.1:{config.apiPort}
             </span>
           </h1>
         </div>
@@ -103,7 +104,7 @@ export function ApiView({ mode, config, onRegenerateToken, onNotify }: ApiViewPr
         </div>
       </section>
 
-      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-[236px_1fr]">
+      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-[224px_1fr]">
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200/90 bg-white dark:border-[#1f2733] dark:bg-[#131922]">
           <div className="shrink-0 border-b border-slate-200/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-500 dark:border-[#1f2733] dark:text-slate-400">
             Команды ({API_ENDPOINTS.length})

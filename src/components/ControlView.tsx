@@ -95,7 +95,7 @@ export function ControlView({
         </div>
       </div>
 
-      <div className="grid items-start gap-3 sm:grid-cols-[200px_1fr] md:grid-cols-[224px_1fr]">
+      <div className="grid items-start gap-3 sm:grid-cols-[188px_1fr] md:grid-cols-[210px_1fr]">
         <div className="space-y-2">
           <div className="flex aspect-[9/19] max-h-[380px] w-full flex-col items-center justify-center overflow-hidden rounded-lg border border-slate-200/90 bg-slate-100 dark:border-[#1f2733] dark:bg-[#0b0f15]">
             {screenshotB64 ? (
