@@ -1,0 +1,67 @@
+{
+  "tasks": [
+    {
+      "id": "tauri-dev",
+      "label": "Запуск приложения (Tauri dev)",
+      "description": "Открывает окно приложения POS Droid через Tauri dev (Rust-бэкенд + фронтенд с горячей перезагрузкой). Команда: npm run tauri:dev → npx @tauri-apps/cli@2 dev. Это и есть настоящий запуск ПРОГРАММЫ (окно), а не просто сервер интерфейса.",
+      "command": "npm run tauri:dev",
+      "kind": "run"
+    },
+    {
+      "id": "vite-dev",
+      "label": "Dev-сервер Vite (только интерфейс, не окно)",
+      "description": "Поднимает фронтенд dev-сервер: vite --port=3000 --host=0.0.0.0. Интерфейс доступен на http://localhost:3000, но ОКНО ПРИЛОЖЕНИЯ НЕ открывается — это не tauri dev. Нужен для правки UI без запуска Rust-части.",
+      "command": "npm run dev",
+      "kind": "run"
+    },
+    {
+      "id": "tauri-build",
+      "label": "Сборка приложения (Tauri): экзешник + установщик NSIS",
+      "description": "Полная сборка: фронтенд (vite build) → Rust release → NSIS-установщик. Артефакты: src-tauri\\target\\release\\bundle\\nsis\\POS Droid_*_x64-setup.exe и бинарник. Команда: npm run tauri:build → npx @tauri-apps/cli@2 build. ВАЖНО: перед первым запуском нужен npm install (иначе @tauri-apps/cli не установлен и задача упадёт).",
+      "command": "npm run tauri:build",
+      "kind": "build"
+    },
+    {
+      "id": "windows-bat",
+      "label": "Сборка Windows (bat): то же, но через build-windows.bat",
+      "description": "Обёртка build-windows.bat: проверяет Node.js 20+ и Rust/cargo, при отсутствии node_modules сам делает npm install, затем npx @tauri-apps/cli@2 build. На выходе — бинарник и установщик NSIS в src-tauri\\target\\release\\bundle\\nsis\\. Равноценен задаче «Сборка приложения (Tauri)», но сам чинит зависимости — надёжнее для первого запуска.",
+      "command": "build-windows.bat",
+      "kind": "build"
+    },
+    {
+      "id": "vite-build",
+      "label": "Сборка фронтенда (Vite): только dist/, не экзешник",
+      "description": "Собирает только фронтенд (vite build → папка dist/). Бинарник и установщик НЕ создаёт — это не сборка приложения. Нужен, когда правили интерфейс и проверить прод-сборку фронтенда, без Rust.",
+      "command": "npm run build",
+      "kind": "build"
+    },
+    {
+      "id": "lint",
+      "label": "Проверка типов (tsc --noEmit)",
+      "description": "Прогоняет TypeScript-проверку типов без сборки файлов (tsc --noEmit). Ничего не собирает и не запускает — только ошибки типов. Быстро: нажимать после правки .ts/.tsx до сборки.",
+      "command": "npm run lint",
+      "kind": "custom"
+    },
+    {
+      "id": "test-node",
+      "label": "Тесты контракта и проверок (Node)",
+      "description": "Быстрые юнит-тесты без Rust и запущенного окна: проверяют пути по умолчанию, API-контракт, CREATE_NO_WINDOW и пошаговый мастер настройки.",
+      "command": "npm test",
+      "kind": "custom"
+    },
+    {
+      "id": "test-rust",
+      "label": "Тесты Rust-бэкенда (cargo test)",
+      "description": "Юнит-тесты Rust (пути Android, выбор самого свободного диска не C:, разбор JSON дисков с UTF-8).",
+      "command": "cargo test --manifest-path src-tauri\\Cargo.toml",
+      "kind": "custom"
+    },
+    {
+      "id": "test-api",
+      "label": "Живая проверка локального API (smoke-test)",
+      "description": "Проверяет работающий POS Droid на 127.0.0.1:47210 (401 без токена и 200 с Bearer-токеном). Перед запуском откройте POS Droid.",
+      "command": "npm run test:api",
+      "kind": "custom"
+    }    
+  ]
+}
