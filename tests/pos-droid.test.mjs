@@ -178,3 +178,21 @@ test('POS Droid v0.2.0: трей, кириллица, scrcpy, Cold Boot/Wipe Dat
   assert.match(logsView, /onClearLogs/);
   assert.match(appTsx, /__posDroidDrop/);
 });
+
+test('POS Droid v0.2.2: TrayIcon удерживается в state, штатный выход без prevent_close и кнопки в рельсе', () => {
+  const libRs = fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8');
+  const appTsx = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const bridge = fs.readFileSync(path.join(root, 'src/lib/bridge.ts'), 'utf8');
+  assert.match(libRs, /struct ManagedTray/);
+  assert.match(libRs, /app\.manage\(ManagedTray/);
+  assert.match(libRs, /fn quit_gracefully/);
+  assert.match(libRs, /fn hide_to_tray/);
+  assert.match(libRs, /fn quit_app/);
+  assert.match(libRs, /remove_tray_by_id/);
+  assert.ok(!libRs.includes('api.prevent_close()'), 'CloseRequested не должен блокировать выход через prevent_close()');
+  assert.ok(!libRs.includes('let _ = tray_builder.build'), 'TrayIcon нельзя сразу дропать через let _ =');
+  assert.match(bridge, /hideToTray/);
+  assert.match(bridge, /quitApp/);
+  assert.match(appTsx, /hideToTray/);
+  assert.match(appTsx, /quitApp/);
+});

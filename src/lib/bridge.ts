@@ -505,4 +505,16 @@ export class PosDroidClient {
     }
     throw new Error('Очистка кэша выполняется в настольной версии POS Droid (Windows).');
   }
+
+  async hideToTray(): Promise<void> {
+    if (this.mode === 'tauri') {
+      await this.invoke<void>('hide_to_tray');
+    }
+  }
+
+  async quitApp(): Promise<void> {
+    if (this.mode === 'tauri') {
+      await this.invoke<void>('quit_app');
+    }
+  }
 }

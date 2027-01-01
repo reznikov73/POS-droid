@@ -7,16 +7,80 @@ pub mod sdk;
 pub mod win_env;
 
 use config::{load_config, save_config, AppConfig};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, RwLock,
+};
+use std::time::Duration;
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
     DragDropEvent, Emitter, Manager, State, WindowEvent,
 };
+
+const TRAY_ID: &str = "pos-droid-tray";
 use uuid::Uuid;
 
 struct ManagedConfig(Arc<RwLock<AppConfig>>);
 struct ManagedProgress(Arc<Mutex<Option<sdk::InstallProgress>>>);
+struct ManagedTray(Mutex<Option<TrayIcon>>);
+struct Quitting(Arc<AtomicBool>);
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn hide_main_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+}
+
+fn teardown_tray(app: &tauri::AppHandle) {
+    if let Some(tray) = app.remove_tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(false);
+        drop(tray);
+    }
+    if let Some(state) = app.try_state::<ManagedTray>() {
+        if let Ok(mut guard) = state.0.lock() {
+            if let Some(tray) = guard.take() {
+                let _ = tray.set_visible(false);
+                drop(tray);
+            }
+        }
+    }
+}
+
+fn quit_gracefully(app: &tauri::AppHandle, request_exit: bool) {
+    let first_call = match app.try_state::<Quitting>() {
+        Some(q) => !q.0.swap(true, Ordering::SeqCst),
+        None => true,
+    };
+    if !first_call {
+        return;
+    }
+
+    teardown_tray(app);
+    hide_main_window(app);
+
+    if request_exit {
+        // Выходим асинхронно вне синхронного обработчика окна/трея, чтобы избежать deadlock WebView2.
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            handle.exit(0);
+        });
+    }
+
+    // Страховка на случай зависания WebView2 или keep-alive сокета при закрытии на Windows.
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(800));
+        std::process::exit(0);
+    });
+}
 
 fn read_cfg(state: &State<ManagedConfig>) -> AppConfig {
     state.0.read().map(|g| g.clone()).unwrap_or_default()
@@ -247,6 +311,16 @@ fn sync_windows_env(state: State<ManagedConfig>) -> Result<String, String> {
     Ok(report.message)
 }
 
+#[tauri::command]
+fn hide_to_tray(app: tauri::AppHandle) {
+    hide_main_window(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    quit_gracefully(&app, true);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial = Arc::new(RwLock::new(load_config()));
@@ -255,47 +329,43 @@ pub fn run() {
     tauri::Builder::default()
         .manage(ManagedConfig(initial))
         .manage(ManagedProgress(Arc::new(Mutex::new(None))))
+        .manage(Quitting(Arc::new(AtomicBool::new(false))))
         .setup(move |app| {
-            // Иконка в трее Windows: окно можно закрыть в фон, эмулятор и API продолжат работать.
+            // Иконка и контекстное меню в трее Windows.
+            // Сохраняем TrayIcon в state, чтобы handle и меню не дропались после setup().
             let show_item = MenuItem::with_id(app, "show", "Показать POS Droid", true, None::<&str>)?;
+            let hide_item = MenuItem::with_id(app, "hide", "Свернуть в трей", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
-            let mut tray_builder = TrayIconBuilder::with_id("pos-droid-tray")
+            let tray_menu = Menu::with_items(app, &[&show_item, &hide_item, &quit_item])?;
+            let mut tray_builder = TrayIconBuilder::with_id(TRAY_ID)
                 .menu(&tray_menu)
                 .tooltip("POS Droid — Android Emulator & API")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "quit" => {
-                        app.exit(0);
-                    }
+                    "show" => show_main_window(app),
+                    "hide" => hide_main_window(app),
+                    "quit" => quit_gracefully(app, true),
                     _ => {}
                 })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
+                .on_tray_icon_event(|tray, event| match event {
+                    TrayIconEvent::Click {
                         button: MouseButton::Left,
                         button_state: MouseButtonState::Up,
                         ..
-                    } = event
-                    {
-                        let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
                     }
+                    | TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    } => {
+                        show_main_window(tray.app_handle());
+                    }
+                    _ => {}
                 });
             if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
-            let _ = tray_builder.build(app)?;
+            let tray = tray_builder.build(app)?;
+            app.manage(ManagedTray(Mutex::new(Some(tray))));
 
             tauri::async_runtime::spawn(async move {
                 api::start_local_api(api_cfg).await;
@@ -303,10 +373,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. } => {
-                // Сворачиваем в трей вместо завершения: API 127.0.0.1:47210 остаётся живым для POS agent.
-                let _ = window.hide();
-                api.prevent_close();
+            WindowEvent::CloseRequested { .. } => {
+                // Закрытие окна завершает программу штатно без prevent_close(),
+                // чтобы WebView2 не зависал; для фонового режима есть «Свернуть в трей».
+                quit_gracefully(window.app_handle(), false);
             }
             WindowEvent::DragDrop(drop_event) => {
                 let Some(wv) = window.app_handle().get_webview_window(window.label()) else {
@@ -376,6 +446,8 @@ pub fn run() {
             delete_avd,
             clear_download_cache,
             sync_windows_env,
+            hide_to_tray,
+            quit_app,
         ])
         .run(tauri::generate_context!())
         .expect("Ошибка запуска POS Droid");

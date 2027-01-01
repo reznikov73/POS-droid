@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cable,
   HardDriveDownload,
+  Minimize2,
   Moon,
+  Power,
   ScrollText,
   Smartphone,
   Sun,
@@ -279,15 +281,39 @@ export function App() {
           </nav>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setDark((d) => !d)}
-          aria-label="Переключить тему"
-          title={dark ? 'Светлая тема' : 'Тёмная тема'}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#1a222f] dark:hover:text-slate-100"
-        >
-          {dark ? <Sun className="h-[15px] w-[15px]" /> : <Moon className="h-[15px] w-[15px]" />}
-        </button>
+        <div className="flex flex-col items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setDark((d) => !d)}
+            aria-label="Переключить тему"
+            title={dark ? 'Светлая тема' : 'Тёмная тема'}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#1a222f] dark:hover:text-slate-100"
+          >
+            {dark ? <Sun className="h-[15px] w-[15px]" /> : <Moon className="h-[15px] w-[15px]" />}
+          </button>
+          {client.mode === 'tauri' && (
+            <>
+              <button
+                type="button"
+                onClick={() => void client.hideToTray()}
+                aria-label="Свернуть в трей"
+                title="Свернуть в трей (API продолжит работать)"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#1a222f] dark:hover:text-slate-100"
+              >
+                <Minimize2 className="h-[15px] w-[15px]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void client.quitApp()}
+                aria-label="Выход из POS Droid"
+                title="Выход из POS Droid"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-rose-500/15 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-500/20 dark:hover:text-rose-400"
+              >
+                <Power className="h-[15px] w-[15px]" />
+              </button>
+            </>
+          )}
+        </div>
       </aside>
 
       <main
