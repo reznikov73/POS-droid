@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FolderOpen, HardDrive, Trash2 } from 'lucide-react';
 import { SDK_PRESETS, validateAndroidPathLocal } from '../lib/bridge';
-import type { AppConfig, BackendMode, EnvironmentReport } from '../lib/types';
+import type { AppConfig, BackendMode, EnvironmentReport, InstallProgress } from '../lib/types';
 
 interface SetupViewProps {
   mode: BackendMode;
   config: AppConfig;
   environment: EnvironmentReport | null;
+  progress: InstallProgress | null;
   busy: boolean;
   onSavePaths: (sdkRoot: string, avdHome: string) => void;
   onDownloadTools: () => void;
@@ -18,6 +19,7 @@ export function SetupView({
   mode,
   config,
   environment,
+  progress,
   busy,
   onSavePaths,
   onDownloadTools,
@@ -267,6 +269,22 @@ export function SetupView({
               2. Установить пакеты
             </button>
           </div>
+          {progress && (
+            <div className="mt-4 w-full space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-700 dark:text-slate-300">{progress.message}</span>
+                <span className="font-mono text-slate-500 tabular-nums dark:text-slate-400">
+                  {progress.percent}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="h-full bg-[#22a06b] transition-[width] duration-200"
+                  style={{ width: `${Math.max(2, Math.min(100, progress.percent))}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

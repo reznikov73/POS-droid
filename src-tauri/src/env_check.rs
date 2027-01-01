@@ -47,28 +47,14 @@ fn round1(gb: f64) -> f64 {
     (gb * 10.0).round() / 10.0
 }
 
-/// Возвращает список локальных дисков Windows с объёмом свободного места.
-/// По умолчанию рекомендуется не-системный диск (не C:) с наибольшим свободным местом.
-pub fn list_windows_drives() -> Vec<DriveInfo> {
-    if !cfg!(windows) {
+/// Разбирает JSON из PowerShell и помечает рекомендуемый диск:
+/// не-системный (не C:) с наибольшим свободным местом (>= 5 ГБ).
+pub fn parse_and_select_drives(raw: &str, sys_drive: &str) -> Vec<DriveInfo> {
+    let trimmed = raw.trim().trim_start_matches('\u{feff}');
+    if trimmed.is_empty() {
         return Vec::new();
     }
-    let ps = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,VolumeName,FreeSpace,Size | ConvertTo-Json -Compress",
-        ])
-        .output();
-
-    let Ok(out) = ps else {
-        return Vec::new();
-    };
-    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if raw.is_empty() {
-        return Vec::new();
-    }
-    let parsed: Value = match serde_json::from_str(&raw) {
+    let parsed: Value = match serde_json::from_str(trimmed) {
         Ok(v) => v,
         Err(_) => return Vec::new(),
     };
@@ -78,10 +64,7 @@ pub fn list_windows_drives() -> Vec<DriveInfo> {
         _ => Vec::new(),
     };
 
-    let sys_drive = std::env::var("SystemDrive")
-        .unwrap_or_else(|_| "C:".to_string())
-        .trim_end_matches('\\')
-        .to_uppercase();
+    let sys_norm = sys_drive.trim_end_matches('\\').to_uppercase();
 
     let mut drives: Vec<DriveInfo> = items
         .into_iter()
@@ -98,7 +81,7 @@ pub fn list_windows_drives() -> Vec<DriveInfo> {
                 .unwrap_or("")
                 .trim()
                 .to_string();
-            let is_system = dev == sys_drive;
+            let is_system = dev == sys_norm;
             Some(DriveInfo {
                 root: format!("{dev}\\"),
                 letter: dev.chars().next()?.to_string(),
@@ -111,8 +94,6 @@ pub fn list_windows_drives() -> Vec<DriveInfo> {
         })
         .collect();
 
-    // Сначала сортируем по убыванию свободного места, но системный диск C:
-    // выбираем только если нет другого локального диска с достаточным объёмом.
     let best_non_system_idx = drives
         .iter()
         .enumerate()
@@ -123,14 +104,7 @@ pub fn list_windows_drives() -> Vec<DriveInfo> {
     let fallback_idx = drives
         .iter()
         .enumerate()
-        .filter(|(_, d)| !d.is_system)
         .max_by(|(_, a), (_, b)| a.free_gb.total_cmp(&b.free_gb))
-        .or_else(|| {
-            drives
-                .iter()
-                .enumerate()
-                .max_by(|(_, a), (_, b)| a.free_gb.total_cmp(&b.free_gb))
-        })
         .map(|(idx, _)| idx);
 
     if let Some(idx) = best_non_system_idx.or(fallback_idx) {
@@ -144,6 +118,30 @@ pub fn list_windows_drives() -> Vec<DriveInfo> {
             .then_with(|| b.free_gb.total_cmp(&a.free_gb))
     });
     drives
+}
+
+/// Возвращает список локальных дисков Windows с объёмом свободного места.
+/// По умолчанию рекомендуется не-системный диск (не C:) с наибольшим свободным местом.
+pub fn list_windows_drives() -> Vec<DriveInfo> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    // Явно переключаем вывод PowerShell на UTF-8, иначе русские метки томов
+    // в CP866/CP1251 превращаются в знаки вопроса ().
+    let ps = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,VolumeName,FreeSpace,Size | ConvertTo-Json -Compress",
+        ])
+        .output();
+
+    let Ok(out) = ps else {
+        return Vec::new();
+    };
+    let raw = String::from_utf8_lossy(&out.stdout);
+    let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    parse_and_select_drives(&raw, &sys_drive)
 }
 
 /// Подбирает папку по умолчанию (`D:\Android`, `E:\Android` и т.д.) на самом
@@ -296,5 +294,45 @@ pub fn inspect_environment(cfg: &AppConfig) -> EnvironmentReport {
         recommended_root,
         tools,
         installed_images: list_installed_system_images(&cfg.sdk_root),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefers_largest_non_system_drive_and_keeps_utf8_label() {
+        let json = r#"[
+            {"DeviceID":"C:","VolumeName":"Система","FreeSpace":23085449216,"Size":255872794624},
+            {"DeviceID":"D:","VolumeName":"Игры","FreeSpace":107374182400,"Size":536870912000},
+            {"DeviceID":"E:","VolumeName":"Данные","FreeSpace":1248009887744,"Size":4000768327680}
+        ]"#;
+        let drives = parse_and_select_drives(json, "C:");
+        assert_eq!(drives.len(), 3);
+        assert_eq!(drives[0].letter, "E");
+        assert!(drives[0].recommended);
+        assert_eq!(drives[0].label, "Данные");
+        assert!(drives.iter().find(|d| d.letter == "C").unwrap().is_system);
+    }
+
+    #[test]
+    fn handles_single_drive_object_with_bom() {
+        let json = "\u{feff}{\"DeviceID\":\"C:\",\"VolumeName\":\"Windows\",\"FreeSpace\":53687091200,\"Size\":256000000000}";
+        let drives = parse_and_select_drives(json, "C:");
+        assert_eq!(drives.len(), 1);
+        assert_eq!(drives[0].letter, "C");
+        assert!(drives[0].recommended);
+    }
+
+    #[test]
+    fn falls_back_to_system_when_non_system_is_too_small() {
+        let json = r#"[
+            {"DeviceID":"C:","VolumeName":"OS","FreeSpace":85899345920,"Size":256000000000},
+            {"DeviceID":"D:","VolumeName":"Tiny","FreeSpace":1073741824,"Size":2147483648}
+        ]"#;
+        let drives = parse_and_select_drives(json, "C:");
+        let rec = drives.iter().find(|d| d.recommended).unwrap();
+        assert_eq!(rec.letter, "C");
     }
 }

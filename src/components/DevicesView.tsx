@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { MonitorSmartphone, Play, Plus, RefreshCw, Smartphone, Square } from 'lucide-react';
-import type { AppConfig, BackendMode, DeviceInfo, HttpConnection } from '../lib/types';
+import { Check, MonitorSmartphone, Play, Plus, RefreshCw, Smartphone, Square } from 'lucide-react';
+import type { AppConfig, BackendMode, DeviceInfo, EnvironmentReport, HttpConnection } from '../lib/types';
 
 interface DevicesViewProps {
   mode: BackendMode;
   devices: DeviceInfo[];
   avds: string[];
+  environment: EnvironmentReport | null;
   selectedSerial: string | null;
   config: AppConfig;
   busy: boolean;
@@ -16,6 +17,7 @@ interface DevicesViewProps {
   onCreateAvd: (name: string, apiLevel: number) => void;
   onConnectHttp: (conn: HttpConnection) => void;
   onDisconnectHttp: () => void;
+  onOpenSetup: () => void;
   httpUrl: string;
 }
 
@@ -23,6 +25,7 @@ export function DevicesView({
   mode,
   devices,
   avds,
+  environment,
   selectedSerial,
   config,
   busy,
@@ -33,6 +36,7 @@ export function DevicesView({
   onCreateAvd,
   onConnectHttp,
   onDisconnectHttp,
+  onOpenSetup,
   httpUrl,
 }: DevicesViewProps) {
   const [ramMb, setRamMb] = useState<number>(config.defaultRamMb || 3072);
@@ -44,6 +48,50 @@ export function DevicesView({
   const [tokenInput, setTokenInput] = useState('');
 
   const ramChoices = [2048, 3072, 4096];
+
+  const hasCmdline = Boolean(environment?.tools.some((t) => t.name.includes('sdkmanager') && t.installed));
+  const hasEmulatorAndImage = Boolean(
+    environment?.tools.some((t) => t.name === 'emulator' && t.installed) &&
+      (environment?.installedImages?.length ?? 0) > 0,
+  );
+  const hasAvd = avds.length > 0;
+  const hasDevice = devices.length > 0;
+  const showChecklist = !hasDevice;
+
+  const steps = [
+    {
+      num: '1',
+      title: 'Скачать cmdline-tools',
+      detail: `В разделе «Компоненты SDK» нажмите «1. Скачать cmdline-tools» (${config.sdkRoot}).`,
+      done: hasCmdline,
+      actionLabel: 'Открыть SDK',
+      onAction: onOpenSetup,
+    },
+    {
+      num: '2',
+      title: 'Установить эмулятор и образ Android',
+      detail: 'Нажмите «2. Установить пакеты» — скачаются adb, emulator и образ Android API 34 (~5–9 ГБ).',
+      done: hasEmulatorAndImage,
+      actionLabel: 'К пакетам',
+      onAction: onOpenSetup,
+    },
+    {
+      num: '3',
+      title: 'Создать виртуальный телефон (AVD)',
+      detail: 'Создайте профиль Pixel_API34 — это ваш виртуальный смартфон.',
+      done: hasAvd,
+      actionLabel: 'Новый AVD',
+      onAction: () => setShowCreate(true),
+    },
+    {
+      num: '4',
+      title: 'Запустить и подключить POS agent',
+      detail: 'Запустите AVD (или подключите реальный телефон по USB), затем откройте «Пульт и APK» или «API для POS agent».',
+      done: hasDevice,
+      actionLabel: null,
+      onAction: null,
+    },
+  ];
 
   return (
     <div className="space-y-8">
@@ -76,6 +124,62 @@ export function DevicesView({
           </button>
         </div>
       </div>
+
+      {showChecklist && (
+        <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#151b24]">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              С чего начать
+            </h2>
+            <span className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
+              {steps.filter((s) => s.done).length} из {steps.length} готово
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Программы для Android ещё не скачаны или устройство не запущено — выполните шаги по порядку:
+          </p>
+          <ol className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+            {steps.map((step) => (
+              <li key={step.num} className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span
+                    className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums ${
+                      step.done
+                        ? 'bg-[#22a06b] text-white'
+                        : 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {step.done ? <Check className="h-3.5 w-3.5" /> : step.num}
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      className={`text-sm font-medium ${
+                        step.done
+                          ? 'text-slate-500 line-through dark:text-slate-400'
+                          : 'text-slate-900 dark:text-slate-100'
+                      }`}
+                    >
+                      {step.title}
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {step.detail}
+                    </div>
+                  </div>
+                </div>
+                {step.actionLabel && step.onAction && !step.done && (
+                  <button
+                    type="button"
+                    onClick={step.onAction}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-[#0f131a] dark:text-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {step.actionLabel}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {mode === 'disconnected' && (
         <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#151b24]">

@@ -19,6 +19,7 @@ import type {
   DeviceInfo,
   EnvironmentReport,
   HttpConnection,
+  InstallProgress,
   LogEntry,
   NavSection,
 } from './lib/types';
@@ -43,6 +44,8 @@ export function App() {
   const [screenshotB64, setScreenshotB64] = useState<string | null>(null);
   const [uiXml, setUiXml] = useState<string | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
+  const [sdkBusy, setSdkBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'error' } | null>(null);
 
@@ -89,6 +92,21 @@ export function App() {
       void refreshAll();
     }
   }, [client.mode, refreshAll]);
+
+  useEffect(() => {
+    if (!sdkBusy || client.mode !== 'tauri') return;
+    let active = true;
+    const poll = async () => {
+      const p = await client.getInstallProgress();
+      if (active && p) setInstallProgress(p);
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 400);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [sdkBusy, client]);
 
   const runAction = async (fn: () => Promise<string | void>, successMsg?: string) => {
     setBusy(true);
@@ -223,12 +241,14 @@ export function App() {
               mode={client.mode}
               devices={devices}
               avds={avds}
+              environment={environment}
               selectedSerial={selectedSerial}
               config={config}
               busy={busy}
               httpUrl={httpConn?.baseUrl ?? ''}
               onSelectSerial={setSelectedSerial}
               onRefresh={() => void refreshAll()}
+              onOpenSetup={() => setSection('setup')}
               onStartAvd={(name, ramMb, headless) =>
                 void runAction(async () => {
                   const msg = await client.startAvd(name, ramMb, headless);
@@ -314,6 +334,7 @@ export function App() {
               mode={client.mode}
               config={config}
               environment={environment}
+              progress={installProgress}
               busy={busy}
               onSavePaths={(sdkRoot, avdHome) =>
                 void runAction(async () => {
@@ -324,15 +345,29 @@ export function App() {
               }
               onDownloadTools={() =>
                 void runAction(async () => {
-                  await client.downloadCmdlineTools();
-                  await refreshAll();
+                  setSdkBusy(true);
+                  try {
+                    await client.downloadCmdlineTools();
+                    const p = await client.getInstallProgress();
+                    if (p) setInstallProgress(p);
+                    await refreshAll();
+                  } finally {
+                    setSdkBusy(false);
+                  }
                 }, 'Официальные command-line tools установлены.')
               }
               onInstallPreset={(packages) =>
                 void runAction(async () => {
-                  const msg = await client.installPackages(packages);
-                  await refreshAll();
-                  return msg;
+                  setSdkBusy(true);
+                  try {
+                    const msg = await client.installPackages(packages);
+                    const p = await client.getInstallProgress();
+                    if (p) setInstallProgress(p);
+                    await refreshAll();
+                    return msg;
+                  } finally {
+                    setSdkBusy(false);
+                  }
                 })
               }
               onClearCache={() => void runAction(() => client.clearCache())}

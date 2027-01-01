@@ -407,6 +407,13 @@ export class PosDroidClient {
     throw new Error('Скачивание SDK выполняется в настольной версии POS Droid (Windows).');
   }
 
+  async getInstallProgress(): Promise<import('./types').InstallProgress | null> {
+    if (this.mode === 'tauri') {
+      return this.invoke<import('./types').InstallProgress | null>('get_sdk_progress').catch(() => null);
+    }
+    return null;
+  }
+
   async installPackages(packages: string[]): Promise<string> {
     if (this.mode === 'tauri') {
       return this.invoke<string>('install_sdk_packages', { packages });

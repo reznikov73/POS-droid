@@ -176,7 +176,7 @@ export function ControlView({
                 type="text"
                 value={apkPath}
                 onChange={(e) => setApkPath(e.target.value)}
-                placeholder="C:\Projects\my-app\app\build\outputs\apk\debug\app-debug.apk"
+                placeholder="E:\Projects\my-app\app\build\outputs\apk\debug\app-debug.apk"
                 aria-label="Путь к APK-файлу"
                 className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-[#0f131a] dark:text-slate-100"
               />

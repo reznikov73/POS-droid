@@ -77,3 +77,9 @@ export interface SdkPreset {
   summary: string;
   packages: string[];
 }
+
+export interface InstallProgress {
+  step: string;
+  percent: number;
+  message: string;
+}
