@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
+cd /d "%~dp0"
 echo === Сборка POS Droid (Tauri 2, Windows) ===
 
 where node >nul 2>nul || (

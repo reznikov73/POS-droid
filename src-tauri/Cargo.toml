@@ -1,6 +1,6 @@
 [package]
 name = "pos-droid"
-version = "0.1.0"
+version = "0.1.3"
 description = "POS Droid — лёгкая Windows-оболочка поверх официального Android Emulator и adb с локальным API для POS agent"
 authors = ["reznikov73"]
 edition = "2021"

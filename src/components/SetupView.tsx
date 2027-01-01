@@ -1,28 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FolderOpen, HardDrive, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, Download, FolderOpen, HardDrive, Loader2, Trash2 } from 'lucide-react';
 import { SDK_PRESETS, validateAndroidPathLocal } from '../lib/bridge';
-import type { AppConfig, BackendMode, EnvironmentReport } from '../lib/types';
+import { computeSetupStatus } from '../lib/setupState';
+import type { AppConfig, BackendMode, EnvironmentReport, InstallProgress } from '../lib/types';
 
 interface SetupViewProps {
   mode: BackendMode;
   config: AppConfig;
   environment: EnvironmentReport | null;
+  avdsCount: number;
+  progress: InstallProgress | null;
   busy: boolean;
   onSavePaths: (sdkRoot: string, avdHome: string) => void;
   onDownloadTools: () => void;
   onInstallPreset: (packages: string[]) => void;
   onClearCache: () => void;
+  onOpenDevices: () => void;
 }
 
 export function SetupView({
   mode,
   config,
   environment,
+  avdsCount,
+  progress,
   busy,
   onSavePaths,
   onDownloadTools,
   onInstallPreset,
   onClearCache,
+  onOpenDevices,
 }: SetupViewProps) {
   const [sdkRoot, setSdkRoot] = useState(config.sdkRoot);
   const [avdHome, setAvdHome] = useState(config.avdHome);
@@ -35,6 +42,10 @@ export function SetupView({
 
   const sdkCheck = useMemo(() => validateAndroidPathLocal(sdkRoot), [sdkRoot]);
   const avdCheck = useMemo(() => validateAndroidPathLocal(avdHome), [avdHome]);
+  const setup = useMemo(
+    () => computeSetupStatus(environment, avdsCount > 0 ? ['_'] : [], []),
+    [environment, avdsCount],
+  );
   const selectedPreset = SDK_PRESETS.find((p) => p.id === presetId) ?? SDK_PRESETS[1];
   const selectedLetter = sdkRoot.trim().charAt(0).toUpperCase();
   const isSystemDriveSelected = /^[A-Z]:/.test(sdkRoot.trim().toUpperCase()) && selectedLetter === 'C';
@@ -42,6 +53,7 @@ export function SetupView({
     setSdkRoot(`${letter}:\\Android\\Sdk`);
     setAvdHome(`${letter}:\\Android\\avd`);
   };
+  const step2Locked = mode === 'tauri' && !setup.hasCmdline;
 
   return (
     <div className="space-y-8">
@@ -238,35 +250,95 @@ export function SetupView({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#151b24]">
-          <div className="min-w-0">
-            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              Выбраны пакеты: {selectedPreset.title}
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#151b24]">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                Выбраны пакеты: {selectedPreset.title}
+              </div>
+              <div className="mt-1 truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                {selectedPreset.packages.join(' · ')}
+              </div>
             </div>
-            <div className="mt-1 truncate font-mono text-xs text-slate-500 dark:text-slate-400">
-              {selectedPreset.packages.join(' · ')}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || mode !== 'tauri'}
+                onClick={onDownloadTools}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                  !setup.hasCmdline
+                    ? 'bg-[#22a06b] text-white hover:bg-[#1c8a5c]'
+                    : 'border border-slate-200 text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {setup.hasCmdline ? (
+                  <Check className="h-4 w-4 text-[#22a06b]" />
+                ) : busy && !setup.hasCmdline ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                {setup.hasCmdline ? '1. cmdline-tools готовы' : '1. Скачать cmdline-tools'}
+              </button>
+              <button
+                type="button"
+                disabled={busy || mode !== 'tauri' || step2Locked}
+                title={step2Locked ? 'Сначала выполните шаг 1 — скачайте cmdline-tools.' : undefined}
+                onClick={() => onInstallPreset(selectedPreset.packages)}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                  setup.hasCmdline && !setup.hasEmulatorAndImage
+                    ? 'bg-[#22a06b] text-white hover:bg-[#1c8a5c]'
+                    : 'border border-slate-200 text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {setup.hasEmulatorAndImage ? (
+                  <Check className="h-4 w-4 text-[#22a06b]" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                {setup.hasEmulatorAndImage ? '2. Пакеты установлены' : '2. Установить пакеты'}
+              </button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy || mode !== 'tauri'}
-              onClick={onDownloadTools}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <Download className="h-4 w-4" />
-              1. Скачать cmdline-tools
-            </button>
-            <button
-              type="button"
-              disabled={busy || mode !== 'tauri'}
-              onClick={() => onInstallPreset(selectedPreset.packages)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#22a06b] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-4 w-4" />
-              2. Установить пакеты
-            </button>
-          </div>
+
+          {step2Locked && (
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              Кнопка «2. Установить пакеты» разблокируется сразу после шага 1.
+            </p>
+          )}
+
+          {setup.hasCmdline && setup.hasEmulatorAndImage && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
+                Шаг 3: все компоненты готовы — можно создать и запустить виртуальный телефон.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenDevices}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#22a06b] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1c8a5c] whitespace-nowrap shrink-0"
+              >
+                Перейти к «Устройства»
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {progress && (
+            <div className="mt-4 w-full space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-700 dark:text-slate-300">{progress.message}</span>
+                <span className="font-mono text-slate-500 tabular-nums dark:text-slate-400">
+                  {progress.percent}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="h-full bg-[#22a06b] transition-[width] duration-200"
+                  style={{ width: `${Math.max(2, Math.min(100, progress.percent))}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -280,7 +352,7 @@ export function SetupView({
               <tr>
                 <th className="px-4 py-3">Компонент</th>
                 <th className="px-4 py-3">Статус</th>
-                <th className="px-4 py-3">Ожидаемый путь</th>
+                <th className="px-4 py-3">Путь / образы</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -311,6 +383,31 @@ export function SetupView({
                   </td>
                 </tr>
               ))}
+              <tr>
+                <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                  Образ Android (system-images)
+                </td>
+                <td className="px-4 py-3">
+                  <span
+                    className={
+                      setup.hasImages
+                        ? 'text-[#16a34a] dark:text-[#4ade80]'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }
+                  >
+                    {setup.hasImages
+                      ? `Установлен (API ${setup.installedApiLevels.join(', ')})`
+                      : mode === 'tauri'
+                        ? 'Не скачан'
+                        : 'Ожидает Windows'}
+                  </span>
+                </td>
+                <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {setup.hasImages
+                    ? environment?.installedImages.join(', ')
+                    : `${sdkRoot}\\system-images\\android-34\\google_apis\\x86_64`}
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

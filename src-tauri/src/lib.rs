@@ -6,14 +6,21 @@ pub mod paths;
 pub mod sdk;
 
 use config::{load_config, save_config, AppConfig};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use tauri::{Emitter, State};
 use uuid::Uuid;
 
 struct ManagedConfig(Arc<RwLock<AppConfig>>);
+struct ManagedProgress(Arc<Mutex<Option<sdk::InstallProgress>>>);
 
 fn read_cfg(state: &State<ManagedConfig>) -> AppConfig {
     state.0.read().map(|g| g.clone()).unwrap_or_default()
+}
+
+fn set_progress(progress_state: &Arc<Mutex<Option<sdk::InstallProgress>>>, value: Option<sdk::InstallProgress>) {
+    if let Ok(mut guard) = progress_state.lock() {
+        *guard = value;
+    }
 }
 
 #[tauri::command]
@@ -112,22 +119,78 @@ fn get_logs(state: State<ManagedConfig>, serial: Option<String>, lines: Option<u
 }
 
 #[tauri::command]
-async fn download_cmdline_tools(app: tauri::AppHandle, state: State<'_, ManagedConfig>) -> Result<(), String> {
+fn get_sdk_progress(progress: State<ManagedProgress>) -> Option<sdk::InstallProgress> {
+    progress.0.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+async fn download_cmdline_tools(
+    app: tauri::AppHandle,
+    state: State<'_, ManagedConfig>,
+    progress_state: State<'_, ManagedProgress>,
+) -> Result<(), String> {
     let cfg = read_cfg(&state);
-    sdk::download_cmdline_tools(&cfg, |progress| {
+    let shared = progress_state.0.clone();
+    set_progress(
+        &shared,
+        Some(sdk::InstallProgress {
+            step: "download".into(),
+            percent: 2,
+            message: "Подготовка загрузки command-line tools…".into(),
+        }),
+    );
+    let res = sdk::download_cmdline_tools(&cfg, |progress| {
+        set_progress(&shared, Some(progress.clone()));
         let _ = app.emit("sdk-progress", progress);
     })
-    .await
+    .await;
+    if res.is_err() {
+        set_progress(&shared, None);
+    }
+    res
 }
 
 #[tauri::command]
-fn install_sdk_packages(state: State<ManagedConfig>, packages: Vec<String>) -> Result<String, String> {
-    sdk::install_sdk_packages(&read_cfg(&state), &packages)
+async fn install_sdk_packages(
+    state: State<'_, ManagedConfig>,
+    progress_state: State<'_, ManagedProgress>,
+    packages: Vec<String>,
+) -> Result<String, String> {
+    let cfg = read_cfg(&state);
+    let shared = progress_state.0.clone();
+    set_progress(
+        &shared,
+        Some(sdk::InstallProgress {
+            step: "packages".into(),
+            percent: 35,
+            message: "Установка выбранных пакетов SDK через sdkmanager (может занять несколько минут)…".into(),
+        }),
+    );
+    // Выносим долгий процесс sdkmanager в отдельный поток, чтобы окно не зависало.
+    let res = tokio::task::spawn_blocking(move || sdk::install_sdk_packages(&cfg, &packages))
+        .await
+        .map_err(|e| format!("Сбой фоновой задачи установки: {e}"))?;
+    set_progress(
+        &shared,
+        if res.is_ok() {
+            Some(sdk::InstallProgress {
+                step: "done".into(),
+                percent: 100,
+                message: "Пакеты SDK установлены.".into(),
+            })
+        } else {
+            None
+        },
+    );
+    res
 }
 
 #[tauri::command]
-fn create_avd(state: State<ManagedConfig>, name: String, api_level: u32) -> Result<String, String> {
-    sdk::create_avd(&read_cfg(&state), &name, api_level)
+async fn create_avd(state: State<'_, ManagedConfig>, name: String, api_level: u32) -> Result<String, String> {
+    let cfg = read_cfg(&state);
+    tokio::task::spawn_blocking(move || sdk::create_avd(&cfg, &name, api_level))
+        .await
+        .map_err(|e| format!("Сбой фоновой задачи создания AVD: {e}"))?
 }
 
 #[tauri::command]
@@ -142,6 +205,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(ManagedConfig(initial))
+        .manage(ManagedProgress(Arc::new(Mutex::new(None))))
         .setup(move |_app| {
             tauri::async_runtime::spawn(async move {
                 api::start_local_api(api_cfg).await;
@@ -166,6 +230,7 @@ pub fn run() {
             get_screenshot,
             get_ui_xml,
             get_logs,
+            get_sdk_progress,
             download_cmdline_tools,
             install_sdk_packages,
             create_avd,

@@ -89,3 +89,44 @@ pub fn resolve_tool(candidate: PathBuf, fallback_name: &str) -> String {
         fallback_name.to_string()
     }
 }
+
+/// Создаёт дочерний процесс без всплывающего чёрного окна консоли на Windows.
+pub fn silent_command<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_path_has_no_warnings() {
+        let res = validate_android_path("E:\\Android\\Sdk");
+        assert!(res.valid);
+        assert!(!res.has_spaces);
+        assert!(!res.has_non_ascii);
+        assert!(res.warnings.is_empty());
+    }
+
+    #[test]
+    fn detects_spaces_and_cyrillic() {
+        let res = validate_android_path("C:\\Users\\Иван Иванов\\Android");
+        assert!(res.valid);
+        assert!(res.has_spaces);
+        assert!(res.has_non_ascii);
+        assert_eq!(res.warnings.len(), 2);
+    }
+
+    #[test]
+    fn rejects_empty_path() {
+        let res = validate_android_path("   ");
+        assert!(!res.valid);
+    }
+}

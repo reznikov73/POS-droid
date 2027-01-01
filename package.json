@@ -1,6 +1,6 @@
 {
   "name": "pos-droid",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "private": true,
   "description": "POS Droid — лёгкая Windows-оболочка поверх официального Android Emulator и adb с локальным API для POS agent",
   "type": "module",
@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "tauri:dev": "npx @tauri-apps/cli@2 dev",
-    "tauri:build": "npx @tauri-apps/cli@2 build"
+    "tauri:build": "npx @tauri-apps/cli@2 build",
+    "test": "node --test tests/pos-droid.test.mjs",
+    "test:api": "node tests/smoke-api.mjs"
   },
   "dependencies": {
     "lightningcss": "^1.33.0",

@@ -1,11 +1,11 @@
 use crate::config::AppConfig;
-use crate::paths::{avdmanager_bin, sdkmanager_bin};
+use crate::paths::{avdmanager_bin, sdkmanager_bin, silent_command};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::fs::{self, File};
 use std::io::{Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Официальный архив Google Android Command-Line Tools для Windows.
 pub const CMDLINE_TOOLS_WIN_URL: &str =
@@ -110,7 +110,7 @@ pub fn install_sdk_packages(cfg: &AppConfig, packages: &[String]) -> Result<Stri
     if !bin.exists() {
         return Err("sdkmanager не найден. Сначала скачайте command-line tools.".into());
     }
-    let mut child = Command::new(&bin)
+    let mut child = silent_command(&bin)
         .env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .arg(format!("--sdk_root={}", cfg.sdk_root))
         .args(packages)
@@ -135,10 +135,20 @@ pub fn install_sdk_packages(cfg: &AppConfig, packages: &[String]) -> Result<Stri
 pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String, String> {
     let bin = avdmanager_bin(&cfg.sdk_root);
     if !bin.exists() {
-        return Err("avdmanager не найден. Сначала установите command-line tools.".into());
+        return Err("avdmanager не найден. Сначала выполните шаг 1 — скачайте cmdline-tools.".into());
+    }
+    let image_dir = Path::new(&cfg.sdk_root)
+        .join("system-images")
+        .join(format!("android-{api_level}"))
+        .join("google_apis")
+        .join("x86_64");
+    if !image_dir.exists() {
+        return Err(format!(
+            "Образ Android API {api_level} ещё не скачан. Сначала выполните шаг 2 — «Установить эмулятор и Android {api_level}»."
+        ));
     }
     let pkg = format!("system-images;android-{api_level};google_apis;x86_64");
-    let mut child = Command::new(&bin)
+    let mut child = silent_command(&bin)
         .env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .env("ANDROID_AVD_HOME", &cfg.avd_home)
         .args(["create", "avd", "-n", name.trim(), "-k", &pkg, "-d", "pixel_6", "--force"])
@@ -155,7 +165,13 @@ pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String,
         .wait_with_output()
         .map_err(|e| format!("Ошибка создания AVD: {e}"))?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if stderr.to_lowercase().contains("package path is not valid") {
+            return Err(format!(
+                "Образ Android API {api_level} ещё не скачан. Сначала выполните шаг 2 — «Установить эмулятор и Android {api_level}»."
+            ));
+        }
+        return Err(stderr);
     }
     Ok(format!("Создано виртуальное устройство '{name}' (API {api_level})."))
 }
