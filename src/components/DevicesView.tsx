@@ -9,6 +9,8 @@ import {
   RefreshCw,
   Smartphone,
   Square,
+  Monitor,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { SDK_PRESETS } from '../lib/bridge';
@@ -34,7 +36,8 @@ interface DevicesViewProps {
   busy: boolean;
   onSelectSerial: (serial: string) => void;
   onRefresh: () => void;
-  onStartAvd: (name: string, ramMb: number, headless: boolean) => void;
+  onStartAvd: (name: string, ramMb: number, headless: boolean, opts?: { coldBoot?: boolean; wipeData?: boolean }) => void;
+  onLaunchScrcpy: (serial: string | null) => void;
   onStopDevice: (serial: string) => void;
   onCreateAvd: (name: string, apiLevel: number) => Promise<boolean>;
   onDeleteAvd: (name: string) => void;
@@ -75,6 +78,7 @@ export function DevicesView({
   onSelectSerial,
   onRefresh,
   onStartAvd,
+  onLaunchScrcpy,
   onStopDevice,
   onCreateAvd,
   onDeleteAvd,
@@ -91,6 +95,7 @@ export function DevicesView({
   const [newAvdApi, setNewAvdApi] = useState(34);
   const [showCreate, setShowCreate] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmWipe, setConfirmWipe] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState(httpUrl || 'http://127.0.0.1:47210');
   const [tokenInput, setTokenInput] = useState('');
 
@@ -580,7 +585,21 @@ export function DevicesView({
                           {deviceStateLabel(d.state)}
                         </span>
                       </td>
-                      <td className="px-3 py-1.5 text-right">
+                      <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                        {d.kind === 'physical' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onLaunchScrcpy(d.serial);
+                            }}
+                            title="Открыть живой экран телефона через scrcpy"
+                            className="inline-flex h-6 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#22a06b] hover:text-[#16a34a] whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#0d1117] dark:text-slate-200 dark:hover:border-[#22a06b] dark:hover:text-[#4ade80]"
+                          >
+                            <Monitor className="h-3 w-3" />
+                            Экран
+                          </button>
+                        )}
                         {d.kind === 'emulator' && (
                           <button
                             type="button"
@@ -730,15 +749,62 @@ export function DevicesView({
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => onStartAvd(name, ramMb, headless)}
-                          className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#22a06b] px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-60 whitespace-nowrap shrink-0"
-                        >
-                          <Play className="h-3 w-3" />
-                          Запустить
-                        </button>
+                        {confirmWipe === name ? (
+                          <>
+                            <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                              Сбросить данные?
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setConfirmWipe(null);
+                                onStartAvd(name, ramMb, headless, { wipeData: true });
+                              }}
+                              className="h-7 rounded-md bg-amber-600 px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-amber-700 disabled:opacity-60 whitespace-nowrap"
+                            >
+                              Да
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmWipe(null)}
+                              className="h-7 rounded-md border border-slate-200 px-2 text-[11px] font-medium text-slate-600 hover:bg-slate-50 whitespace-nowrap dark:border-[#242f3d] dark:text-slate-300 dark:hover:bg-[#1a222f]"
+                            >
+                              Нет
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onStartAvd(name, ramMb, headless)}
+                              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#22a06b] px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-60 whitespace-nowrap shrink-0"
+                            >
+                              <Play className="h-3 w-3" />
+                              Запустить
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onStartAvd(name, ramMb, headless, { coldBoot: true })}
+                              title="Cold Boot — холодный запуск без снимка состояния"
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 px-2 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:text-slate-300 dark:hover:bg-[#1a222f]"
+                            >
+                              Cold
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmWipe(name)}
+                              title="Сброс данных эмулятора (Wipe Data) при запуске"
+                              aria-label={`Сбросить ${name}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition-colors hover:border-amber-400 hover:bg-amber-50 hover:text-amber-600 disabled:opacity-50 dark:border-[#242f3d] dark:text-slate-400 dark:hover:border-amber-700 dark:hover:bg-amber-950/30 dark:hover:text-amber-400"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           disabled={busy || !isTauri}

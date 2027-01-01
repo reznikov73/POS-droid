@@ -6,6 +6,7 @@ import {
   CornerDownLeft,
   Home,
   Layers,
+  Monitor,
   Play,
   Power,
   Trash2,
@@ -13,11 +14,14 @@ import {
   Volume1,
   Volume2,
 } from 'lucide-react';
-import type { BackendMode } from '../lib/types';
+import type { BackendMode, DeviceInfo } from '../lib/types';
 
 interface ControlViewProps {
   mode: BackendMode;
+  devices: DeviceInfo[];
   selectedSerial: string | null;
+  onSelectSerial: (serial: string) => void;
+  onLaunchScrcpy: (serial: string | null) => void;
   screenshotB64: string | null;
   uiXml: string | null;
   busy: boolean;
@@ -33,7 +37,10 @@ interface ControlViewProps {
 
 export function ControlView({
   mode,
+  devices,
   selectedSerial,
+  onSelectSerial,
+  onLaunchScrcpy,
   screenshotB64,
   uiXml,
   busy,
@@ -73,7 +80,31 @@ export function ControlView({
             </span>
           </h1>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {devices.length > 0 && (
+            <select
+              value={selectedSerial ?? devices[0]?.serial ?? ''}
+              onChange={(e) => onSelectSerial(e.target.value)}
+              aria-label="Активное устройство"
+              className="h-7 rounded-md border border-slate-200 bg-white px-2 font-mono text-[11px] text-slate-800 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-100"
+            >
+              {devices.map((d) => (
+                <option key={d.serial} value={d.serial}>
+                  {d.avdName || d.model || d.serial} ({d.serial})
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={busy || mode === 'disconnected' || !selectedSerial}
+            onClick={() => onLaunchScrcpy(selectedSerial)}
+            title="Открыть живой экран через scrcpy"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+          >
+            <Monitor className="h-3 w-3" />
+            scrcpy
+          </button>
           <button
             type="button"
             disabled={busy || mode === 'disconnected'}

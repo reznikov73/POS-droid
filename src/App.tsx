@@ -49,6 +49,7 @@ export function App() {
   const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
   const [sdkBusy, setSdkBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dropHover, setDropHover] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'error' } | null>(null);
 
   const client = useMemo(() => new PosDroidClient(httpConn), [httpConn]);
@@ -68,6 +69,35 @@ export function App() {
     const timer = window.setTimeout(() => setNotice(null), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  // Перетаскивание .apk прямо на окно POS Droid (Tauri).
+  useEffect(() => {
+    const win = window as unknown as {
+      __posDroidDrop?: (evt: { type: 'enter' | 'leave' | 'drop'; path?: string }) => void;
+    };
+    win.__posDroidDrop = (evt) => {
+      if (evt.type === 'enter') {
+        setDropHover(true);
+      } else if (evt.type === 'leave') {
+        setDropHover(false);
+      } else if (evt.type === 'drop' && evt.path) {
+        setDropHover(false);
+        const apkPath = evt.path;
+        if (!selectedSerial && devices.length === 0) {
+          showNotice('Нет запущенного устройства — сначала запустите эмулятор или подключите телефон.', 'error');
+          return;
+        }
+        const target = selectedSerial ?? devices[0]?.serial ?? null;
+        void runAction(async () => {
+          const msg = await client.installApk(target, apkPath);
+          return msg;
+        });
+      }
+    };
+    return () => {
+      delete win.__posDroidDrop;
+    };
+  });
 
   const quietPollRef = useRef(false);
 
@@ -201,7 +231,17 @@ export function App() {
   const isViewportLocked = section === 'api' || section === 'logs';
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f4f6f8] text-slate-900 dark:bg-[#0d1117] dark:text-[#e6edf5]">
+    <div className="relative flex h-screen overflow-hidden bg-[#f4f6f8] text-slate-900 dark:bg-[#0d1117] dark:text-[#e6edf5]">
+      {dropHover && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-[#0d1117]/75 backdrop-blur-[2px]">
+          <div className="rounded-xl border-2 border-dashed border-[#22c55e] bg-[#131922] px-8 py-6 text-center shadow-2xl">
+            <p className="text-[15px] font-semibold text-white">Отпустите APK для установки</p>
+            <p className="mt-1 font-mono text-[12px] text-[#4ade80]">
+              {selectedSerial ?? devices[0]?.serial ?? 'устройство не выбрано'}
+            </p>
+          </div>
+        </div>
+      )}
       <aside className="flex w-[46px] shrink-0 flex-col items-center justify-between border-r border-slate-200/90 bg-white py-2.5 dark:border-[#1f2733] dark:bg-[#11161f]">
         <div className="flex flex-col items-center gap-1.5">
           <button
@@ -297,9 +337,12 @@ export function App() {
               onOpenSetup={() => setSection('setup')}
               onDownloadTools={handleDownloadTools}
               onInstallPreset={handleInstallPreset}
-              onStartAvd={(name, ramMb, headless) =>
+              onLaunchScrcpy={(serial) =>
+                void runAction(() => client.launchScrcpy(serial))
+              }
+              onStartAvd={(name, ramMb, headless, opts) =>
                 void runAction(async () => {
-                  const msg = await client.startAvd(name, ramMb, headless);
+                  const msg = await client.startAvd(name, ramMb, headless, opts);
                   for (const delay of [1500, 3500]) {
                     window.setTimeout(() => void refreshQuiet(), delay);
                   }
@@ -347,7 +390,10 @@ export function App() {
           {section === 'control' && (
             <ControlView
               mode={client.mode}
+              devices={devices}
               selectedSerial={selectedSerial}
+              onSelectSerial={setSelectedSerial}
+              onLaunchScrcpy={(serial) => void runAction(() => client.launchScrcpy(serial))}
               screenshotB64={screenshotB64}
               uiXml={uiXml}
               busy={busy}
@@ -381,7 +427,9 @@ export function App() {
           {section === 'logs' && (
             <LogsView
               mode={client.mode}
+              devices={devices}
               selectedSerial={selectedSerial}
+              onSelectSerial={setSelectedSerial}
               logs={logs}
               busy={busy}
               onNotify={(msg) => showNotice(msg, 'ok')}
@@ -389,6 +437,22 @@ export function App() {
                 void runAction(async () => {
                   const entries = await client.getLogs(selectedSerial, 250, pkgFilter);
                   setLogs(entries);
+                })
+              }
+              onLoadLogsQuiet={async (pkgFilter) => {
+                if (client.mode === 'disconnected' || !selectedSerial) return;
+                try {
+                  const entries = await client.getLogs(selectedSerial, 250, pkgFilter);
+                  setLogs(entries);
+                } catch {
+                  // Автообновление логов не мешает баннерами ошибок.
+                }
+              }}
+              onClearLogs={() =>
+                void runAction(async () => {
+                  const msg = await client.clearLogs(selectedSerial);
+                  setLogs([]);
+                  return msg;
                 })
               }
             />

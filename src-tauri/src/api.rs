@@ -80,6 +80,8 @@ struct StartBody {
     avd: String,
     ram_mb: Option<u32>,
     headless: Option<bool>,
+    cold_boot: Option<bool>,
+    wipe_data: Option<bool>,
 }
 
 async fn avd_start(
@@ -91,7 +93,34 @@ async fn avd_start(
     if let Err(e) = check_auth(&headers, &cfg.api_token) {
         return e;
     }
-    match adb::start_avd(&cfg, &body.avd, body.ram_mb, body.headless.unwrap_or(false)) {
+    match adb::start_avd_with_options(
+        &cfg,
+        &body.avd,
+        body.ram_mb,
+        body.headless.unwrap_or(false),
+        body.cold_boot.unwrap_or(false),
+        body.wipe_data.unwrap_or(false),
+    ) {
+        Ok(msg) => ok_json(msg),
+        Err(e) => err_json(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ScrcpyBody {
+    serial: Option<String>,
+}
+
+async fn scrcpy_launch(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<ScrcpyBody>,
+) -> (StatusCode, Json<Value>) {
+    let cfg = current_cfg(&state);
+    if let Err(e) = check_auth(&headers, &cfg.api_token) {
+        return e;
+    }
+    match adb::launch_scrcpy(&cfg, body.serial.as_deref()) {
         Ok(msg) => ok_json(msg),
         Err(e) => err_json(e),
     }
@@ -408,6 +437,7 @@ pub async fn start_local_api(config: Arc<RwLock<AppConfig>>) {
         .route("/api/devices", get(devices))
         .route("/api/avd/start", post(avd_start))
         .route("/api/avd/stop", post(avd_stop))
+        .route("/api/scrcpy", post(scrcpy_launch))
         .route("/api/install", post(install))
         .route("/api/launch", post(launch))
         .route("/api/clear", post(clear))

@@ -1,27 +1,45 @@
-import { useMemo, useState } from 'react';
-import { Copy, RefreshCw } from 'lucide-react';
-import type { BackendMode, LogEntry } from '../lib/types';
+import { useEffect, useMemo, useState } from 'react';
+import { Copy, Pause, Play, RefreshCw, Trash2 } from 'lucide-react';
+import type { BackendMode, DeviceInfo, LogEntry } from '../lib/types';
 
 interface LogsViewProps {
   mode: BackendMode;
+  devices: DeviceInfo[];
   selectedSerial: string | null;
+  onSelectSerial: (serial: string) => void;
   logs: LogEntry[];
   busy: boolean;
   onLoadLogs: (pkgFilter: string) => void;
+  onLoadLogsQuiet: (pkgFilter: string) => Promise<void>;
+  onClearLogs: () => void;
   onNotify: (msg: string) => void;
 }
 
 export function LogsView({
   mode,
+  devices,
   selectedSerial,
+  onSelectSerial,
   logs,
   busy,
   onLoadLogs,
+  onLoadLogsQuiet,
+  onClearLogs,
   onNotify,
 }: LogsViewProps) {
   const [pkgFilter, setPkgFilter] = useState('');
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState<'all' | 'warn' | 'error' | 'crash'>('all');
+  const [autoTail, setAutoTail] = useState(false);
+
+  useEffect(() => {
+    if (!autoTail || mode === 'disconnected' || !selectedSerial) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void onLoadLogsQuiet(pkgFilter);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [autoTail, mode, selectedSerial, pkgFilter, onLoadLogsQuiet]);
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -54,7 +72,7 @@ export function LogsView({
           <h1 className="text-[14px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Логи (logcat)
             <span className="ml-2 font-mono text-[11px] font-normal text-slate-500 tabular-nums dark:text-slate-400">
-              {selectedSerial ? selectedSerial : 'устройство не выбрано'} · {logs.length} строк
+              {logs.length} строк
               {crashCount > 0 && (
                 <span className="ml-1.5 text-[#dc2626] dark:text-[#f87171]">
                   · {crashCount} краш.
@@ -63,7 +81,45 @@ export function LogsView({
             </span>
           </h1>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {devices.length > 0 && (
+            <select
+              value={selectedSerial ?? devices[0]?.serial ?? ''}
+              onChange={(e) => onSelectSerial(e.target.value)}
+              aria-label="Устройство для логов"
+              className="h-7 rounded-md border border-slate-200 bg-white px-2 font-mono text-[11px] text-slate-800 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-100"
+            >
+              {devices.map((d) => (
+                <option key={d.serial} value={d.serial}>
+                  {d.avdName || d.model || d.serial}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={mode === 'disconnected' || !selectedSerial}
+            onClick={() => setAutoTail((v) => !v)}
+            title="Автоматически обновлять logcat каждые 2 секунды"
+            className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 ${
+              autoTail
+                ? 'border-[#22a06b] bg-[#22a06b]/14 text-[#167a50] dark:border-[#22a06b] dark:bg-[#22a06b]/20 dark:text-[#4ade80]'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:bg-[#1a222f]'
+            }`}
+          >
+            {autoTail ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            Авто
+          </button>
+          <button
+            type="button"
+            disabled={busy || mode === 'disconnected' || !selectedSerial}
+            onClick={onClearLogs}
+            title="Очистить буфер logcat -c"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:border-rose-400 hover:text-rose-600 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#131922] dark:text-slate-200 dark:hover:border-rose-500/60 dark:hover:text-rose-300"
+          >
+            <Trash2 className="h-3 w-3" />
+            Очистить
+          </button>
           <button
             type="button"
             disabled={filtered.length === 0}
@@ -132,7 +188,7 @@ export function LogsView({
           <div className="flex h-full min-h-[160px] items-center justify-center px-4 text-center text-[12px] text-slate-500 dark:text-slate-400">
             {mode === 'disconnected'
               ? 'Подключите локальный POS Droid, чтобы читать поток logcat.'
-              : 'По фильтру строк нет. Нажмите «Обновить» для снимка.'}
+              : 'По фильтру строк нет. Нажмите «Обновить» или включите «Авто».'}
           </div>
         ) : (
           <div className="divide-y divide-slate-100 font-mono text-[11px] dark:divide-[#151c26]">

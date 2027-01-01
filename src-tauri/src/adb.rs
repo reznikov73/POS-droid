@@ -1,5 +1,5 @@
 use crate::config::AppConfig;
-use crate::paths::{adb_bin, emulator_bin, resolve_tool, silent_command};
+use crate::paths::{adb_bin, emulator_bin, resolve_tool, scrcpy_bin, silent_command};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::process::{Command, Stdio};
@@ -144,7 +144,14 @@ pub fn list_avds(cfg: &AppConfig) -> Result<Vec<String>, String> {
         .collect())
 }
 
-pub fn start_avd(cfg: &AppConfig, name: &str, ram_mb: Option<u32>, headless: bool) -> Result<String, String> {
+pub fn start_avd_with_options(
+    cfg: &AppConfig,
+    name: &str,
+    ram_mb: Option<u32>,
+    headless: bool,
+    cold_boot: bool,
+    wipe_data: bool,
+) -> Result<String, String> {
     let avd = name.trim();
     if avd.is_empty() {
         return Err("Не указано имя виртуального устройства (AVD).".into());
@@ -164,12 +171,58 @@ pub fn start_avd(cfg: &AppConfig, name: &str, ram_mb: Option<u32>, headless: boo
     if headless {
         cmd.arg("-no-window");
     }
+    if cold_boot || wipe_data {
+        cmd.arg("-no-snapshot-load");
+    }
+    if wipe_data {
+        cmd.arg("-wipe-data");
+    }
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Не удалось запустить эмулятор '{avd}': {e}"))?;
-    Ok(format!("Запущен эмулятор '{avd}' ({ram} МБ ОЗУ)"))
+    let mut mode = Vec::new();
+    if wipe_data {
+        mode.push("сброс данных");
+    } else if cold_boot {
+        mode.push("cold boot");
+    }
+    if headless {
+        mode.push("без окна");
+    }
+    let suffix = if mode.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", mode.join(", "))
+    };
+    Ok(format!("Запущен эмулятор '{avd}' ({ram} МБ ОЗУ{suffix})"))
+}
+
+pub fn start_avd(cfg: &AppConfig, name: &str, ram_mb: Option<u32>, headless: bool) -> Result<String, String> {
+    start_avd_with_options(cfg, name, ram_mb, headless, false, false)
+}
+
+/// Открывает окно `scrcpy` для зеркалирования и управления реальным телефоном.
+pub fn launch_scrcpy(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {
+    let bin = resolve_tool(scrcpy_bin(&cfg.sdk_root), "scrcpy");
+    let mut cmd = silent_command(bin);
+    cmd.env("ANDROID_SDK_ROOT", &cfg.sdk_root);
+    let label = if let Some(s) = serial.filter(|s| !s.trim().is_empty()) {
+        cmd.args(["-s", s, "--window-title", &format!("POS Droid — {s}")]);
+        s.to_string()
+    } else {
+        cmd.args(["--window-title", "POS Droid — Android"]);
+        "устройство".to_string()
+    };
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| {
+            format!("Не удалось запустить scrcpy ({e}). Убедитесь, что scrcpy установлен в SDK или доступен в PATH.")
+        })?;
+    Ok(format!("Запущено зеркалирование scrcpy для {label}."))
 }
 
 pub fn stop_device(cfg: &AppConfig, serial: &str) -> Result<String, String> {
@@ -294,17 +347,84 @@ pub fn swipe(
     Ok("Свайп выполнен".into())
 }
 
-pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<String, String> {
-    // adb shell input text требует замены пробелов на %s.
-    let encoded = text.replace(' ', "%s");
-    let out = adb_target(cfg, serial)
-        .args(["shell", "input", "text", &encoded])
-        .output()
-        .map_err(|e| format!("Ошибка ввода текста: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+fn escape_adb_ascii(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    for ch in text.chars() {
+        match ch {
+            ' ' => out.push_str("%s"),
+            '\\' | '"' | '\'' | '&' | '|' | ';' | '(' | ')' | '<' | '>' | '$' | '`' | '*' | '?' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
     }
-    Ok("Текст отправлен".into())
+    out
+}
+
+pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<String, String> {
+    if text.is_empty() {
+        return Ok("Пустая строка — нечего отправлять.".into());
+    }
+    if text.is_ascii() {
+        let encoded = escape_adb_ascii(text);
+        let out = adb_target(cfg, serial)
+            .args(["shell", "input", "text", &encoded])
+            .output()
+            .map_err(|e| format!("Ошибка ввода текста: {e}"))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        return Ok("Текст отправлен".into());
+    }
+
+    // Кириллица / Unicode: стандартный `adb shell input text` её теряет.
+    // 1) Пробуем ADBKeyboard (если включена в системе) — самый надёжный способ.
+    let ime_out = adb_target(cfg, serial)
+        .args(["shell", "ime", "list", "-s"])
+        .output()
+        .ok();
+    let has_adb_kb = ime_out
+        .as_ref()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains("com.android.adbkeyboard"))
+        .unwrap_or(false);
+    if has_adb_kb {
+        let b64 = BASE64.encode(text.as_bytes());
+        let out = adb_target(cfg, serial)
+            .args(["shell", "am", "broadcast", "-a", "ADB_INPUT_B64", "--es", "msg", &b64])
+            .output()
+            .map_err(|e| format!("Ошибка отправки Unicode через ADBKeyboard: {e}"))?;
+        if out.status.success() {
+            return Ok("Текст (Unicode) отправлен через ADBKeyboard.".into());
+        }
+    }
+
+    // 2) Фолбэк: попытка через буфер обмена Android + KEYCODE_PASTE (279).
+    let clip = adb_target(cfg, serial)
+        .args(["shell", "cmd", "clipboard", "set-text", text])
+        .output();
+    if let Ok(c) = clip {
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&c.stdout),
+            String::from_utf8_lossy(&c.stderr)
+        );
+        if c.status.success() && !combined.to_lowercase().contains("exception") && !combined.to_lowercase().contains("error") {
+            let paste = adb_target(cfg, serial)
+                .args(["shell", "input", "keyevent", "279"])
+                .output();
+            if let Ok(p) = paste {
+                if p.status.success() {
+                    return Ok("Текст (Unicode) вставлен через буфер обмена.".into());
+                }
+            }
+        }
+    }
+
+    Err(
+        "Ввод кириллицы/Unicode на этом устройстве требует установленной клавиатуры ADBKeyboard (com.android.adbkeyboard), так как Android ограничивает запись в буфер обмена из adb shell."
+            .into(),
+    )
 }
 
 pub fn screenshot_base64(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {

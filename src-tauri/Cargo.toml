@@ -1,6 +1,6 @@
 [package]
 name = "pos-droid"
-version = "0.1.9"
+version = "0.2.0"
 description = "POS Droid — лёгкая Windows-оболочка поверх официального Android Emulator и adb с локальным API для POS agent"
 authors = ["reznikov73"]
 edition = "2021"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }

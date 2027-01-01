@@ -8,7 +8,11 @@ pub mod win_env;
 
 use config::{load_config, save_config, AppConfig};
 use std::sync::{Arc, Mutex, RwLock};
-use tauri::{Emitter, State};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    DragDropEvent, Emitter, Manager, State, WindowEvent,
+};
 use uuid::Uuid;
 
 struct ManagedConfig(Arc<RwLock<AppConfig>>);
@@ -71,8 +75,32 @@ fn list_avds(state: State<ManagedConfig>) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-fn start_avd(state: State<ManagedConfig>, name: String, ram_mb: Option<u32>, headless: Option<bool>) -> Result<String, String> {
-    adb::start_avd(&read_cfg(&state), &name, ram_mb, headless.unwrap_or(false))
+fn start_avd(
+    state: State<ManagedConfig>,
+    name: String,
+    ram_mb: Option<u32>,
+    headless: Option<bool>,
+    cold_boot: Option<bool>,
+    wipe_data: Option<bool>,
+) -> Result<String, String> {
+    adb::start_avd_with_options(
+        &read_cfg(&state),
+        &name,
+        ram_mb,
+        headless.unwrap_or(false),
+        cold_boot.unwrap_or(false),
+        wipe_data.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+fn launch_scrcpy(state: State<ManagedConfig>, serial: Option<String>) -> Result<String, String> {
+    adb::launch_scrcpy(&read_cfg(&state), serial.as_deref())
+}
+
+#[tauri::command]
+fn clear_logcat(state: State<ManagedConfig>, serial: Option<String>) -> Result<String, String> {
+    adb::clear_logcat(&read_cfg(&state), serial.as_deref())
 }
 
 #[tauri::command]
@@ -227,11 +255,99 @@ pub fn run() {
     tauri::Builder::default()
         .manage(ManagedConfig(initial))
         .manage(ManagedProgress(Arc::new(Mutex::new(None))))
-        .setup(move |_app| {
+        .setup(move |app| {
+            // Иконка в трее Windows: окно можно закрыть в фон, эмулятор и API продолжат работать.
+            let show_item = MenuItem::with_id(app, "show", "Показать POS Droid", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let mut tray_builder = TrayIconBuilder::with_id("pos-droid-tray")
+                .menu(&tray_menu)
+                .tooltip("POS Droid — Android Emulator & API")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                });
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            let _ = tray_builder.build(app)?;
+
             tauri::async_runtime::spawn(async move {
                 api::start_local_api(api_cfg).await;
             });
             Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                // Сворачиваем в трей вместо завершения: API 127.0.0.1:47210 остаётся живым для POS agent.
+                let _ = window.hide();
+                api.prevent_close();
+            }
+            WindowEvent::DragDrop(drop_event) => {
+                let Some(wv) = window.app_handle().get_webview_window(window.label()) else {
+                    return;
+                };
+                match drop_event {
+                    DragDropEvent::Enter { paths, .. } => {
+                        let has_apk = paths.iter().any(|p| {
+                            p.extension()
+                                .and_then(|e| e.to_str())
+                                .map(|e| e.eq_ignore_ascii_case("apk"))
+                                .unwrap_or(false)
+                        });
+                        if has_apk {
+                            let _ = wv.eval("window.__posDroidDrop && window.__posDroidDrop({ type: 'enter' });");
+                        }
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = wv.eval("window.__posDroidDrop && window.__posDroidDrop({ type: 'leave' });");
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        let apk = paths.iter().find(|p| {
+                            p.extension()
+                                .and_then(|e| e.to_str())
+                                .map(|e| e.eq_ignore_ascii_case("apk"))
+                                .unwrap_or(false)
+                        });
+                        if let Some(p) = apk {
+                            if let Ok(path_json) = serde_json::to_string(&p.to_string_lossy().to_string()) {
+                                let _ = wv.eval(&format!(
+                                    "window.__posDroidDrop && window.__posDroidDrop({{ type: 'drop', path: {path_json} }});"
+                                ));
+                                return;
+                            }
+                        }
+                        let _ = wv.eval("window.__posDroidDrop && window.__posDroidDrop({ type: 'leave' });");
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
@@ -242,6 +358,8 @@ pub fn run() {
             list_avds,
             start_avd,
             stop_device,
+            launch_scrcpy,
+            clear_logcat,
             install_apk,
             launch_package,
             clear_package,

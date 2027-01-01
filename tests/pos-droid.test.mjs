@@ -157,3 +157,24 @@ test('POS Droid v0.1.9: полноценная иконка приложения
   assert.ok(fs.statSync(path.join(root, 'src/assets/icon.png')).size > 1000);
   assert.ok(fs.statSync(path.join(root, 'public/favicon.png')).size > 1000);
 });
+
+test('POS Droid v0.2.0: трей, кириллица, scrcpy, Cold Boot/Wipe Data, drag-drop APK и auto-tail логов', () => {
+  const adbRs = fs.readFileSync(path.join(root, 'src-tauri/src/adb.rs'), 'utf8');
+  const libRs = fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8');
+  const apiRs = fs.readFileSync(path.join(root, 'src-tauri/src/api.rs'), 'utf8');
+  const cargo = fs.readFileSync(path.join(root, 'src-tauri/Cargo.toml'), 'utf8');
+  const logsView = fs.readFileSync(path.join(root, 'src/components/LogsView.tsx'), 'utf8');
+  const appTsx = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+
+  assert.match(cargo, /tray-icon/);
+  assert.match(libRs, /TrayIconBuilder/);
+  assert.match(libRs, /CloseRequested/);
+  assert.match(libRs, /DragDropEvent/);
+  assert.match(adbRs, /pub fn start_avd_with_options/);
+  assert.match(adbRs, /pub fn launch_scrcpy/);
+  assert.match(adbRs, /ADB_INPUT_B64/);
+  assert.match(apiRs, /\/api\/scrcpy/);
+  assert.match(logsView, /autoTail/);
+  assert.match(logsView, /onClearLogs/);
+  assert.match(appTsx, /__posDroidDrop/);
+});

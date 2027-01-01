@@ -106,13 +106,19 @@ export const API_ENDPOINTS: ApiEndpointSpec[] = [
     method: 'POST',
     path: '/api/avd/start',
     summary: 'Запуск виртуального устройства',
-    body: { avd: 'Pixel_34', ram_mb: 3072, headless: false },
+    body: { avd: 'Pixel_34', ram_mb: 3072, headless: false, cold_boot: false, wipe_data: false },
   },
   {
     method: 'POST',
     path: '/api/avd/stop',
     summary: 'Остановка эмулятора',
     body: { serial: 'emulator-5554' },
+  },
+  {
+    method: 'POST',
+    path: '/api/scrcpy',
+    summary: 'Зеркалирование экрана реального телефона (scrcpy)',
+    body: { serial: '1587e983' },
   },
   {
     method: 'POST',
@@ -270,14 +276,53 @@ export class PosDroidClient {
     throw new Error('Смена токена доступна в настольной версии POS Droid (Windows).');
   }
 
-  async startAvd(name: string, ramMb: number, headless = false): Promise<string> {
+  async startAvd(
+    name: string,
+    ramMb: number,
+    headless = false,
+    opts?: { coldBoot?: boolean; wipeData?: boolean },
+  ): Promise<string> {
+    const coldBoot = Boolean(opts?.coldBoot);
+    const wipeData = Boolean(opts?.wipeData);
     if (this.mode === 'tauri') {
-      return this.invoke<string>('start_avd', { name, ramMb, headless });
+      return this.invoke<string>('start_avd', { name, ramMb, headless, coldBoot, wipeData });
     }
     if (this.mode === 'http' && this.http) {
       return httpRequest<string>(this.http, '/api/avd/start', {
         method: 'POST',
-        body: JSON.stringify({ avd: name, ram_mb: ramMb, headless }),
+        body: JSON.stringify({
+          avd: name,
+          ram_mb: ramMb,
+          headless,
+          cold_boot: coldBoot,
+          wipe_data: wipeData,
+        }),
+      });
+    }
+    throw new Error('Сначала подключитесь к POS Droid.');
+  }
+
+  async launchScrcpy(serial: string | null): Promise<string> {
+    if (this.mode === 'tauri') {
+      return this.invoke<string>('launch_scrcpy', { serial });
+    }
+    if (this.mode === 'http' && this.http) {
+      return httpRequest<string>(this.http, '/api/scrcpy', {
+        method: 'POST',
+        body: JSON.stringify({ serial }),
+      });
+    }
+    throw new Error('Сначала подключитесь к POS Droid.');
+  }
+
+  async clearLogs(serial: string | null): Promise<string> {
+    if (this.mode === 'tauri') {
+      return this.invoke<string>('clear_logcat', { serial });
+    }
+    if (this.mode === 'http' && this.http) {
+      return httpRequest<string>(this.http, '/api/logs/clear', {
+        method: 'POST',
+        body: JSON.stringify({ serial }),
       });
     }
     throw new Error('Сначала подключитесь к POS Droid.');
