@@ -46,6 +46,15 @@ export interface EnvironmentReport {
   recommendedRoot: string;
   tools: ToolStatus[];
   installedImages: string[];
+  sdkRoot?: string;
+  avdHome?: string;
+  whpxEnabled?: boolean;
+  hasAdb?: boolean;
+  hasEmulator?: boolean;
+  platforms?: string[];
+  buildTools?: string[];
+  gradlePath?: string | null;
+  blockers?: string[];
 }
 
 export interface DeviceInfo {
@@ -55,6 +64,7 @@ export interface DeviceInfo {
   model: string | null;
   androidVersion: string | null;
   avdName?: string | null;
+  abi?: string | null;
 }
 
 export interface LogEntry {

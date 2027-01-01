@@ -13,6 +13,7 @@ pub struct DeviceInfo {
     pub model: Option<String>,
     pub android_version: Option<String>,
     pub avd_name: Option<String>,
+    pub abi: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +115,16 @@ pub fn list_devices(cfg: &AppConfig) -> Result<Vec<DeviceInfo>, String> {
         } else {
             None
         };
+        let abi = if state == "device" {
+            adb_target(cfg, Some(&serial))
+                .args(["shell", "getprop", "ro.product.cpu.abi"])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .filter(|s| !s.is_empty())
+        } else {
+            None
+        };
         devices.push(DeviceInfo {
             serial,
             state,
@@ -121,6 +132,7 @@ pub fn list_devices(cfg: &AppConfig) -> Result<Vec<DeviceInfo>, String> {
             model,
             android_version,
             avd_name,
+            abi,
         });
     }
     Ok(devices)
@@ -236,11 +248,44 @@ pub fn stop_device(cfg: &AppConfig, serial: &str) -> Result<String, String> {
     Ok(format!("Команда остановки отправлена: {serial}"))
 }
 
+fn validate_apk_file(apk_path: &str) -> Result<(), String> {
+    use std::io::Read;
+    let path = std::path::Path::new(apk_path);
+    if !path.is_file() {
+        return Err(format!("APK-файл не найден: {apk_path}"));
+    }
+    let is_apk_ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("apk"))
+        .unwrap_or(false);
+    let mut header = [0u8; 2];
+    if let Ok(mut f) = std::fs::File::open(path) {
+        if f.read_exact(&mut header).is_ok() && &header == b"MZ" {
+            return Err(format!(
+                "Файл '{apk_path}' — это Windows-программа (PE/MZ), а не Android APK. На Android можно ставить только собранный .apk."
+            ));
+        }
+    }
+    if !is_apk_ext {
+        return Err(format!(
+            "Ожидался файл с расширением .apk, получено: {apk_path}"
+        ));
+    }
+    if &header != b"PK" {
+        return Err(format!(
+            "Файл '{apk_path}' не похож на валидный APK (ожидалась ZIP-сигнатура PK)."
+        ));
+    }
+    Ok(())
+}
+
 pub fn install_apk(cfg: &AppConfig, serial: Option<&str>, apk_path: &str) -> Result<String, String> {
     let p = apk_path.trim();
     if p.is_empty() {
         return Err("Не указан путь к APK.".into());
     }
+    validate_apk_file(p)?;
     let out = adb_target(cfg, serial)
         .args(["install", "-r", "-t", p])
         .output()
@@ -268,7 +313,18 @@ pub fn launch_package(cfg: &AppConfig, serial: Option<&str>, package: &str) -> R
         .output()
         .map_err(|e| format!("Не удалось запустить '{pkg}': {e}"))?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        let msg = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout).trim(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )
+        .trim()
+        .to_string();
+        return Err(if msg.is_empty() {
+            format!("Не удалось запустить '{pkg}' (код {:?}).", out.status.code())
+        } else {
+            msg
+        });
     }
     Ok(format!("Запущено приложение {pkg}"))
 }

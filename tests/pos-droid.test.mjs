@@ -196,3 +196,15 @@ test('POS Droid v0.2.2: TrayIcon удерживается в state, штатны
   assert.match(appTsx, /hideToTray/);
   assert.match(appTsx, /quitApp/);
 });
+
+test('POS Droid отдаёт поля совместимости окружения, abi и валидирует APK перед установкой', () => {
+  const envRs = fs.readFileSync(path.join(root, 'src-tauri/src/env_check.rs'), 'utf8');
+  for (const field of ['sdk_root', 'avd_home', 'whpx_enabled', 'has_adb', 'has_emulator', 'platforms', 'build_tools', 'gradle_path', 'blockers']) {
+    assert.ok(envRs.includes(`pub ${field}:`), `env_check.rs должен отдавать ${field}`);
+  }
+  const adbRs = fs.readFileSync(path.join(root, 'src-tauri/src/adb.rs'), 'utf8');
+  assert.ok(adbRs.includes('pub abi: Option<String>'), 'DeviceInfo должен содержать abi');
+  assert.ok(adbRs.includes('fn validate_apk_file('), 'install_apk должен валидировать APK');
+  assert.ok(adbRs.includes('b"MZ"'), 'validate_apk_file должен отклонять Windows PE/exe');
+  assert.ok(adbRs.includes('b"PK"'), 'validate_apk_file должен проверять ZIP-сигнатуру PK');
+});
