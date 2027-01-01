@@ -8,3 +8,17 @@ src-tauri/gen/
 *.log
 .env*
 !.env.example
+/.gigacode/checkpoints/manifest.json
+
+# --- служебные файлы GIGA IDE (не коммитить: чекпоинты, память, снэпы, вложения) ---
+.gigacode/checkpoints/
+.gigacode/attachments/
+.gigacode/context-limit.json
+.gigacode/memory.json
+.gigacode/memory.md
+.gigacode/session-state.md
+.gigacode/run.json
+# манифест чекпоинтов (уже правило строкой 11, дублирую путём каталога выше не нужно — оставляю файл-правило на случай nested)
+/.gigacode/checkpoints/manifest.json
+# lock-файл Rust-сборки (пересоздаётся cargo, не коммитить)
+src-tauri/Cargo.lock
