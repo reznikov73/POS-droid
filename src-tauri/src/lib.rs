@@ -4,6 +4,7 @@ pub mod config;
 pub mod env_check;
 pub mod paths;
 pub mod sdk;
+pub mod win_env;
 
 use config::{load_config, save_config, AppConfig};
 use std::sync::{Arc, Mutex, RwLock};
@@ -30,9 +31,15 @@ fn get_config(state: State<ManagedConfig>) -> AppConfig {
 
 #[tauri::command]
 fn update_config(state: State<ManagedConfig>, config: AppConfig) -> Result<AppConfig, String> {
+    let prev = read_cfg(&state);
     save_config(&config)?;
     if let Ok(mut g) = state.0.write() {
         *g = config.clone();
+    }
+    if prev.sdk_root.trim().to_lowercase() != config.sdk_root.trim().to_lowercase()
+        || prev.avd_home.trim().to_lowercase() != config.avd_home.trim().to_lowercase()
+    {
+        let _ = win_env::sync_user_android_env(&config, Some(&prev.sdk_root));
     }
     Ok(config)
 }
@@ -198,6 +205,12 @@ fn clear_download_cache(state: State<ManagedConfig>) -> Result<String, String> {
     sdk::clear_download_cache(&read_cfg(&state))
 }
 
+#[tauri::command]
+fn sync_windows_env(state: State<ManagedConfig>) -> Result<String, String> {
+    let report = win_env::sync_user_android_env(&read_cfg(&state), None)?;
+    Ok(report.message)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial = Arc::new(RwLock::new(load_config()));
@@ -235,6 +248,7 @@ pub fn run() {
             install_sdk_packages,
             create_avd,
             clear_download_cache,
+            sync_windows_env,
         ])
         .run(tauri::generate_context!())
         .expect("Ошибка запуска POS Droid");

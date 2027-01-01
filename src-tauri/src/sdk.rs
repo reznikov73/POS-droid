@@ -97,10 +97,15 @@ where
     }
     let _ = fs::remove_file(&zip_path);
 
+    let env_note = match crate::win_env::sync_user_android_env(cfg, None) {
+        Ok(rep) if rep.updated => " Переменные ANDROID_HOME и PATH обновлены.".to_string(),
+        Ok(_) => String::new(),
+        Err(err) => format!(" (не удалось обновить PATH: {err})"),
+    };
     on_progress(InstallProgress {
         step: "done".into(),
         percent: 100,
-        message: "command-line tools готовы.".into(),
+        message: format!("command-line tools готовы.{env_note}"),
     });
     Ok(())
 }
@@ -129,7 +134,13 @@ pub fn install_sdk_packages(cfg: &AppConfig, packages: &[String]) -> Result<Stri
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
-    Ok("Выбранные пакеты SDK установлены.".into())
+    match crate::win_env::sync_user_android_env(cfg, None) {
+        Ok(rep) if rep.updated => Ok(format!("Выбранные пакеты SDK установлены. {}", rep.message)),
+        Ok(_) => Ok("Выбранные пакеты SDK установлены.".into()),
+        Err(err) => Ok(format!(
+            "Выбранные пакеты SDK установлены, но PATH не обновлён: {err}"
+        )),
+    }
 }
 
 pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String, String> {

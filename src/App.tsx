@@ -359,6 +359,7 @@ export function App() {
               onDownloadTools={handleDownloadTools}
               onInstallPreset={handleInstallPreset}
               onClearCache={() => void runAction(() => client.clearCache())}
+              onSyncEnv={() => void runAction(() => client.syncWindowsEnv())}
               onOpenDevices={() => setSection('devices')}
             />
           )}

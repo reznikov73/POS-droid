@@ -99,3 +99,18 @@ test('Rust create_avd проверяет наличие образа system-imag
 });
 
 
+
+test('win_env.rs обновляет ANDROID_HOME и PATH через HKCU без setx, без Command::new и с WM_SETTINGCHANGE', () => {
+  const winEnvRs = fs.readFileSync(path.join(root, 'src-tauri/src/win_env.rs'), 'utf8');
+  assert.ok(!winEnvRs.includes('Command::new('), 'Найден прямой вызов Command::new в win_env.rs');
+  assert.ok(winEnvRs.includes('silent_command('), 'win_env.rs должен использовать silent_command');
+  const winEnvCode = winEnvRs.split(/\r?\n/).filter((l) => !l.trim().startsWith('//')).join('\n');
+  assert.ok(!winEnvCode.includes('setx'), 'Нельзя использовать setx (режет PATH до 1024 символов)');
+  assert.match(winEnvRs, /CurrentUser\.(?:Open|Create)SubKey\('Environment'/);
+  assert.match(winEnvRs, /SendMessageTimeoutW/);
+  assert.match(winEnvRs, /ANDROID_HOME/);
+  assert.match(winEnvRs, /ANDROID_SDK_ROOT/);
+  assert.match(winEnvRs, /ANDROID_AVD_HOME/);
+  const sdkRs = fs.readFileSync(path.join(root, 'src-tauri/src/sdk.rs'), 'utf8');
+  assert.match(sdkRs, /win_env::sync_user_android_env/);
+});

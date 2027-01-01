@@ -23,6 +23,7 @@ interface SetupViewProps {
   onDownloadTools: () => void;
   onInstallPreset: (packages: string[]) => void;
   onClearCache: () => void;
+  onSyncEnv: () => void;
   onOpenDevices: () => void;
 }
 
@@ -37,6 +38,7 @@ export function SetupView({
   onDownloadTools,
   onInstallPreset,
   onClearCache,
+  onSyncEnv,
   onOpenDevices,
 }: SetupViewProps) {
   const [sdkRoot, setSdkRoot] = useState(config.sdkRoot);
@@ -206,14 +208,25 @@ export function SetupView({
               </span>
             </span>
           </div>
-          <button
-            type="button"
-            disabled={busy || mode !== 'tauri' || !sdkCheck.valid || !avdCheck.valid}
-            onClick={() => onSavePaths(sdkRoot.trim(), avdHome.trim())}
-            className="h-7 rounded-md border border-slate-200 px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:text-slate-200 dark:hover:bg-[#1a222f]"
-          >
-            Сохранить пути
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={busy || mode !== 'tauri' || !sdkCheck.valid}
+              onClick={onSyncEnv}
+              title="Записать ANDROID_HOME, ANDROID_SDK_ROOT, ANDROID_AVD_HOME и обновить пользовательский PATH (без прав администратора)"
+              className="h-7 rounded-md border border-slate-200 px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+            >
+              Обновить PATH
+            </button>
+            <button
+              type="button"
+              disabled={busy || mode !== 'tauri' || !sdkCheck.valid || !avdCheck.valid}
+              onClick={() => onSavePaths(sdkRoot.trim(), avdHome.trim())}
+              className="h-7 rounded-md border border-slate-200 px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+            >
+              Сохранить пути
+            </button>
+          </div>
         </div>
       </section>
 

@@ -428,6 +428,13 @@ export class PosDroidClient {
     throw new Error('Создание AVD выполняется в настольной версии POS Droid (Windows).');
   }
 
+  async syncWindowsEnv(): Promise<string> {
+    if (this.mode === 'tauri') {
+      return this.invoke<string>('sync_windows_env');
+    }
+    throw new Error('Автообновление ANDROID_HOME и PATH доступно только в настольной версии POS Droid на Windows.');
+  }
+
   async clearCache(): Promise<string> {
     if (this.mode === 'tauri') {
       return this.invoke<string>('clear_download_cache');
