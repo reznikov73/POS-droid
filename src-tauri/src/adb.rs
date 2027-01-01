@@ -199,7 +199,8 @@ pub fn clear_package(cfg: &AppConfig, serial: Option<&str>, package: &str) -> Re
 }
 
 pub fn send_key(cfg: &AppConfig, serial: Option<&str>, key: &str) -> Result<String, String> {
-    let code = match key.trim().to_lowercase().as_str() {
+    let binding = key.trim().to_lowercase();
+    let code = match binding.as_str() {
         "back" => "4",
         "home" => "3",
         "recents" | "overview" => "187",

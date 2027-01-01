@@ -17,7 +17,7 @@ pub fn validate_android_path(raw: &str) -> PathValidation {
     let trimmed = raw.trim().to_string();
     let has_spaces = trimmed.chars().any(|c| c.is_whitespace());
     let has_non_ascii = !trimmed.is_ascii();
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
 
     if trimmed.is_empty() {
         warnings.push("Укажите путь к папке для SDK и образов Android.".into());

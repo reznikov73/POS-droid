@@ -13,6 +13,8 @@
     "tauri:build": "npx @tauri-apps/cli@2 build"
   },
   "dependencies": {
+    "lightningcss": "^1.33.0",
+    "lightningcss-win32-x64-msvc": "^1.33.0",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1"
