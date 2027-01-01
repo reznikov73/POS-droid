@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cable,
   HardDriveDownload,
@@ -68,11 +68,15 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  const refreshAll = useCallback(async () => {
-    if (client.mode === 'disconnected') return;
-    setBusy(true);
-    try {
-      const data = await client.getStatus();
+  const quietPollRef = useRef(false);
+
+  const applyStatus = useCallback(
+    (data: {
+      config: AppConfig;
+      environment: EnvironmentReport | null;
+      devices: DeviceInfo[];
+      avds: string[];
+    }) => {
       setConfig(data.config);
       setEnvironment(data.environment);
       setDevices(data.devices);
@@ -81,18 +85,55 @@ export function App() {
         if (prev && data.devices.some((d) => d.serial === prev)) return prev;
         return data.devices[0]?.serial ?? null;
       });
+    },
+    [],
+  );
+
+  const refreshAll = useCallback(async () => {
+    if (client.mode === 'disconnected') return;
+    setBusy(true);
+    try {
+      const data = await client.getStatus();
+      applyStatus(data);
     } catch (e) {
       showNotice(humanizeError(e), 'error');
     } finally {
       setBusy(false);
     }
-  }, [client, showNotice]);
+  }, [client, applyStatus, showNotice]);
+
+  // Тихий фоновый опрос без мигания busy: нужен, чтобы статус «Загружается…»
+  // сам переключился на «Запущен», даже если холодный старт занимает 20–60 секунд.
+  const refreshQuiet = useCallback(async () => {
+    if (client.mode === 'disconnected' || quietPollRef.current) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    quietPollRef.current = true;
+    try {
+      const data = await client.getStatus();
+      applyStatus(data);
+    } catch {
+      // Фоновый опрос не показывает баннер ошибки.
+    } finally {
+      quietPollRef.current = false;
+    }
+  }, [client, applyStatus]);
 
   useEffect(() => {
     if (client.mode !== 'disconnected') {
       void refreshAll();
     }
   }, [client.mode, refreshAll]);
+
+  const hasBootingDevice = devices.some((d) => d.state !== 'device');
+  useEffect(() => {
+    if (client.mode === 'disconnected') return;
+    if (!hasBootingDevice && section !== 'devices') return;
+    const intervalMs = hasBootingDevice ? 2500 : 6000;
+    const timer = window.setInterval(() => {
+      if (!busy && !sdkBusy) void refreshQuiet();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [client.mode, hasBootingDevice, section, busy, sdkBusy, refreshQuiet]);
 
   useEffect(() => {
     if (!sdkBusy || client.mode !== 'tauri') return;
@@ -258,8 +299,8 @@ export function App() {
               onStartAvd={(name, ramMb, headless) =>
                 void runAction(async () => {
                   const msg = await client.startAvd(name, ramMb, headless);
-                  for (const delay of [2000, 5000, 9000, 14000]) {
-                    window.setTimeout(() => void refreshAll(), delay);
+                  for (const delay of [1500, 3500]) {
+                    window.setTimeout(() => void refreshQuiet(), delay);
                   }
                   return msg;
                 })
@@ -267,8 +308,8 @@ export function App() {
               onStopDevice={(serial) =>
                 void runAction(async () => {
                   const msg = await client.stopDevice(serial);
-                  for (const delay of [1500, 4000]) {
-                    window.setTimeout(() => void refreshAll(), delay);
+                  for (const delay of [1200, 3000]) {
+                    window.setTimeout(() => void refreshQuiet(), delay);
                   }
                   return msg;
                 })

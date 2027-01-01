@@ -17,6 +17,22 @@ pub struct DeviceInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UiElement {
+    pub index: usize,
+    pub text: String,
+    pub desc: String,
+    pub resource_id: String,
+    pub class_name: String,
+    pub clickable: bool,
+    pub scrollable: bool,
+    pub editable: bool,
+    pub enabled: bool,
+    pub bounds: [i32; 4],
+    pub center: [i32; 2],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LogEntry {
     pub raw: String,
     pub level: String, // "E" | "W" | "I" | "D" | "V"
@@ -360,4 +376,217 @@ pub fn read_logcat(
         });
     }
     Ok(entries)
+}
+
+
+fn decode_xml_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'&' {
+            if let Some(semi) = input[i..].find(';') {
+                let entity = &input[i + 1..i + semi];
+                let decoded = match entity {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                        u32::from_str_radix(&entity[2..], 16).ok().and_then(char::from_u32)
+                    }
+                    _ if entity.starts_with('#') => {
+                        entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                    }
+                    _ => None,
+                };
+                if let Some(ch) = decoded {
+                    out.push(ch);
+                    i += semi + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn xml_attr(tag: &str, name: &str) -> String {
+    let needle = format!(r#"{name}=""#);
+    if let Some(pos) = tag.find(&needle) {
+        let rest = &tag[pos + needle.len()..];
+        if let Some(end) = rest.find('"') {
+            return decode_xml_entities(&rest[..end]);
+        }
+    }
+    String::new()
+}
+
+fn parse_bounds(raw: &str) -> Option<[i32; 4]> {
+    let trimmed = raw.trim();
+    let rest = trimmed.strip_prefix('[')?;
+    let (first, second_part) = rest.split_once("][")?;
+    let second = second_part.strip_suffix(']')?;
+    let (x1s, y1s) = first.split_once(',')?;
+    let (x2s, y2s) = second.split_once(',')?;
+    Some([
+        x1s.parse::<i32>().ok()?,
+        y1s.parse::<i32>().ok()?,
+        x2s.parse::<i32>().ok()?,
+        y2s.parse::<i32>().ok()?,
+    ])
+}
+
+/// Разбирает XML из `uiautomator dump` в компактный список видимых/интерактивных элементов.
+pub fn parse_ui_xml_compact(xml: &str) -> Vec<UiElement> {
+    let mut elements = Vec::new();
+    let mut pos = 0;
+    while let Some(start) = xml[pos..].find("<node ") {
+        let abs_start = pos + start;
+        let Some(rel_end) = xml[abs_start..].find('>') else {
+            break;
+        };
+        let tag = &xml[abs_start..abs_start + rel_end + 1];
+        pos = abs_start + rel_end + 1;
+
+        let bounds = match parse_bounds(&xml_attr(tag, "bounds")) {
+            Some(b) if b[2] > b[0] && b[3] > b[1] => b,
+            _ => continue,
+        };
+        let text = xml_attr(tag, "text").trim().to_string();
+        let desc = xml_attr(tag, "content-desc").trim().to_string();
+        let resource_id = xml_attr(tag, "resource-id").trim().to_string();
+        let full_class = xml_attr(tag, "class");
+        let class_name = full_class
+            .rsplit('.')
+            .next()
+            .unwrap_or(&full_class)
+            .to_string();
+        let clickable = xml_attr(tag, "clickable") == "true";
+        let scrollable = xml_attr(tag, "scrollable") == "true";
+        let editable = class_name.contains("EditText")
+            || (xml_attr(tag, "focusable") == "true" && class_name.contains("TextField"));
+        let enabled = xml_attr(tag, "enabled") != "false";
+
+        if text.is_empty()
+            && desc.is_empty()
+            && resource_id.is_empty()
+            && !clickable
+            && !scrollable
+            && !editable
+        {
+            continue;
+        }
+
+        let center = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+        let index = elements.len();
+        elements.push(UiElement {
+            index,
+            text,
+            desc,
+            resource_id,
+            class_name,
+            clickable,
+            scrollable,
+            editable,
+            enabled,
+            bounds,
+            center,
+        });
+    }
+    elements
+}
+
+pub fn dump_ui_compact(cfg: &AppConfig, serial: Option<&str>) -> Result<Vec<UiElement>, String> {
+    let xml = dump_ui_xml(cfg, serial)?;
+    Ok(parse_ui_xml_compact(&xml))
+}
+
+pub fn clear_logcat(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {
+    let out = adb_target(cfg, serial)
+        .args(["logcat", "-c"])
+        .output()
+        .map_err(|e| format!("Не удалось очистить logcat: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok("Буфер logcat очищен.".into())
+}
+
+pub fn tap_by_text(
+    cfg: &AppConfig,
+    serial: Option<&str>,
+    text: Option<&str>,
+    resource_id: Option<&str>,
+    match_index: Option<usize>,
+) -> Result<serde_json::Value, String> {
+    let needle_text = text.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+    let needle_id = resource_id
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    if needle_text.is_none() && needle_id.is_none() {
+        return Err("Укажите text или resource_id для поиска элемента.".into());
+    }
+
+    let elements = dump_ui_compact(cfg, serial)?;
+    let matches: Vec<&UiElement> = elements
+        .iter()
+        .filter(|el| {
+            let text_ok = match &needle_text {
+                Some(q) => el.text.to_lowercase().contains(q) || el.desc.to_lowercase().contains(q),
+                None => true,
+            };
+            let id_ok = match &needle_id {
+                Some(q) => el.resource_id.to_lowercase().contains(q),
+                None => true,
+            };
+            text_ok && id_ok
+        })
+        .collect();
+
+    if matches.is_empty() {
+        return Err(format!(
+            "Элемент не найден (text={:?}, resource_id={:?}). Всего видимых элементов: {}.",
+            text.unwrap_or(""),
+            resource_id.unwrap_or(""),
+            elements.len()
+        ));
+    }
+
+    let idx = match_index.unwrap_or(0).min(matches.len() - 1);
+    let el = matches[idx];
+    let msg = tap(cfg, serial, el.center[0], el.center[1])?;
+    Ok(serde_json::json!({
+        "message": msg,
+        "element": el,
+        "matches": matches.len(),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_ui_xml_compact;
+
+    #[test]
+    fn compact_ui_skips_empty_layouts_and_decodes_entities() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+  <node text="" resource-id="" class="android.widget.FrameLayout" content-desc="" clickable="false" enabled="true" focusable="false" scrollable="false" bounds="[0,0][1080,2400]">
+    <node text="Войти &amp; Продолжить" resource-id="ru.app:id/btn_login" class="android.widget.Button" content-desc="Кнопка входа" clickable="true" enabled="true" focusable="true" scrollable="false" bounds="[100,200][500,320]"/>
+    <node text="" resource-id="" class="android.widget.EditText" content-desc="Поле имени" clickable="true" enabled="true" focusable="true" scrollable="false" bounds="[100,400][900,500]"/>
+  </node>
+</hierarchy>"#;
+        let els = parse_ui_xml_compact(xml);
+        assert_eq!(els.len(), 2);
+        assert_eq!(els[0].text, "Войти & Продолжить");
+        assert_eq!(els[0].class_name, "Button");
+        assert_eq!(els[0].center, [300, 260]);
+        assert!(els[0].clickable);
+        assert!(els[1].editable);
+        assert_eq!(els[1].desc, "Поле имени");
+    }
 }

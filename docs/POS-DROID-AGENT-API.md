@@ -35,9 +35,11 @@ Authorization: Bearer <apiToken>
 | `POST` | `/api/launch` | `{ "serial": "emulator-5554", "package": "ru.example.app" }` | Запуск стартовой Activity пакета |
 | `POST` | `/api/clear` | `{ "serial": "emulator-5554", "package": "ru.example.app" }` | Сброс данных приложения (`pm clear`) |
 | `GET` | `/api/logs` | `?serial=...&lines=200&package=...` | Свежий `logcat` с флагом `isCrash` |
+| `POST` | `/api/logs/clear` | `{ "serial": "emulator-5554" }` | Очистка буфера `logcat -c` перед свежим запуском |
 | `GET` | `/api/screenshot` | `?serial=...` | PNG-скриншот экрана в base64 |
-| `GET` | `/api/ui` | `?serial=...` | Дерево элементов интерфейса (`uiautomator dump` XML) |
+| `GET` | `/api/ui` | `?serial=...&compact=1` | Дерево элементов интерфейса: XML по умолчанию или сжатый JSON-список `elements` с `center: [x, y]` при `compact=1` |
 | `POST` | `/api/tap` | `{ "serial": "...", "x": 540, "y": 1200 }` | Нажатие по координатам |
+| `POST` | `/api/tap-text` | `{ "serial": "...", "text": "Войти", "resource_id": "...", "index": 0 }` | Поиск элемента в UI-дереве и нажатие по его центру |
 | `POST` | `/api/swipe` | `{ "serial": "...", "x1": 540, "y1": 1600, "x2": 540, "y2": 500, "duration_ms": 300 }` | Свайп |
 | `POST` | `/api/type` | `{ "serial": "...", "text": "hello world" }` | Ввод текста в активное поле |
 | `POST` | `/api/key` | `{ "serial": "...", "key": "back" }` | Системная клавиша (`back`, `home`, `recents`, `enter`, `power`, `vol_up`, `vol_down`) |
@@ -57,3 +59,19 @@ Authorization: Bearer <apiToken>
 - SDK и образы Android: при первом запуске **автоматически выбирается не-системный диск (не `C:`) с наибольшим свободным местом** — например, `D:\Android\Sdk` или `E:\Android\Sdk` (строго без пробелов и кириллицы; системный диск `C:` берётся только если других дисков нет или на них меньше 5 ГБ свободно).
 - Виртуальные устройства (AVD): `<выбранный_диск>:\Android\avd`
 - Временные архивы загрузки: `<папка_SDK>\cmdline-tools-temp.zip` и `<папка_SDK>\.temp` (тоже не занимают `C:`).
+
+
+## Подключение по MCP (Claude Code / Cursor / Codex / VS Code)
+
+В репозитории есть готовая обёртка `mcp/pos-droid-mcp.mjs` без сторонних зависимостей (читает `%APPDATA%\POSDroid\config.json` автоматически):
+
+```json
+{
+  "mcpServers": {
+    "pos-droid": {
+      "command": "node",
+      "args": ["E:/Work/VSC/POS Droid/mcp/pos-droid-mcp.mjs"]
+    }
+  }
+}
+```

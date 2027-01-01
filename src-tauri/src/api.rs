@@ -216,17 +216,83 @@ async fn screenshot(
     }
 }
 
-async fn ui_dump(
+#[derive(Deserialize)]
+struct UiQuery {
+    serial: Option<String>,
+    compact: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ClearLogsBody {
+    serial: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TapTextBody {
+    serial: Option<String>,
+    text: Option<String>,
+    resource_id: Option<String>,
+    index: Option<usize>,
+}
+
+async fn logs_clear(
     State(state): State<ApiState>,
     headers: HeaderMap,
-    Query(q): Query<SerialQuery>,
+    Json(body): Json<ClearLogsBody>,
 ) -> (StatusCode, Json<Value>) {
     let cfg = current_cfg(&state);
     if let Err(e) = check_auth(&headers, &cfg.api_token) {
         return e;
     }
-    match adb::dump_ui_xml(&cfg, q.serial.as_deref()) {
-        Ok(xml) => ok_json(json!({ "xml": xml })),
+    match adb::clear_logcat(&cfg, body.serial.as_deref()) {
+        Ok(msg) => ok_json(msg),
+        Err(e) => err_json(e),
+    }
+}
+
+async fn ui_dump(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Query(q): Query<UiQuery>,
+) -> (StatusCode, Json<Value>) {
+    let cfg = current_cfg(&state);
+    if let Err(e) = check_auth(&headers, &cfg.api_token) {
+        return e;
+    }
+    let want_compact = matches!(
+        q.compact.as_deref().map(|s| s.trim().to_ascii_lowercase()).as_deref(),
+        Some("1" | "true" | "yes")
+    );
+    if want_compact {
+        match adb::dump_ui_compact(&cfg, q.serial.as_deref()) {
+            Ok(elements) => ok_json(json!({ "count": elements.len(), "elements": elements })),
+            Err(e) => err_json(e),
+        }
+    } else {
+        match adb::dump_ui_xml(&cfg, q.serial.as_deref()) {
+            Ok(xml) => ok_json(json!({ "xml": xml })),
+            Err(e) => err_json(e),
+        }
+    }
+}
+
+async fn tap_text(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<TapTextBody>,
+) -> (StatusCode, Json<Value>) {
+    let cfg = current_cfg(&state);
+    if let Err(e) = check_auth(&headers, &cfg.api_token) {
+        return e;
+    }
+    match adb::tap_by_text(
+        &cfg,
+        body.serial.as_deref(),
+        body.text.as_deref(),
+        body.resource_id.as_deref(),
+        body.index,
+    ) {
+        Ok(res) => ok_json(res),
         Err(e) => err_json(e),
     }
 }
@@ -346,9 +412,11 @@ pub async fn start_local_api(config: Arc<RwLock<AppConfig>>) {
         .route("/api/launch", post(launch))
         .route("/api/clear", post(clear))
         .route("/api/logs", get(logs))
+        .route("/api/logs/clear", post(logs_clear))
         .route("/api/screenshot", get(screenshot))
         .route("/api/ui", get(ui_dump))
         .route("/api/tap", post(tap))
+        .route("/api/tap-text", post(tap_text))
         .route("/api/swipe", post(swipe))
         .route("/api/type", post(input_text))
         .route("/api/key", post(key_event))

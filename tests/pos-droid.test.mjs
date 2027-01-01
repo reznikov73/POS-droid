@@ -125,3 +125,22 @@ test('AVD поддерживает определение запущенного
   const setupTs = fs.readFileSync(path.join(root, 'src/lib/setupState.ts'), 'utf8');
   assert.match(setupTs, /contains invalid characters/);
 });
+
+test('POS Droid v0.1.8: compact UI, logs/clear, tap-text, автоопрос загрузки и MCP-обёртка', () => {
+  const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+  const adbRs = read('src-tauri/src/adb.rs');
+  const apiRs = read('src-tauri/src/api.rs');
+  const appTsx = read('src/App.tsx');
+  const mcp = read('mcp/pos-droid-mcp.mjs');
+
+  assert.match(adbRs, /pub fn parse_ui_xml_compact/);
+  assert.match(adbRs, /pub fn clear_logcat/);
+  assert.match(adbRs, /pub fn tap_by_text/);
+  assert.match(apiRs, /\/api\/logs\/clear/);
+  assert.match(apiRs, /\/api\/tap-text/);
+  assert.match(apiRs, /want_compact/);
+  assert.match(appTsx, /hasBootingDevice/);
+  assert.match(appTsx, /refreshQuiet/);
+  assert.match(mcp, /protocolVersion/);
+  assert.match(mcp, /tools\/call/);
+});

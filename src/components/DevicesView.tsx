@@ -561,12 +561,19 @@ export function DevicesView({
                       </td>
                       <td className="px-3 py-1.5">
                         <span
-                          className={
+                          className={`inline-flex items-center gap-1.5 ${
                             d.state === 'device'
                               ? 'text-[#16a34a] dark:text-[#4ade80]'
                               : 'text-[#d97706] dark:text-[#fbbf24]'
-                          }
+                          }`}
                         >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              d.state === 'device'
+                                ? 'bg-[#16a34a] dark:bg-[#4ade80]'
+                                : 'bg-[#d97706] dark:bg-[#fbbf24] animate-pulse'
+                            }`}
+                          />
                           {deviceStateLabel(d.state)}
                         </span>
                       </td>
@@ -578,9 +585,9 @@ export function DevicesView({
                               e.stopPropagation();
                               onStopDevice(d.serial);
                             }}
-                            className="inline-flex h-6 items-center gap-1 rounded border border-slate-200 px-2 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+                            className="inline-flex h-6 items-center gap-1.5 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-[11px] font-medium text-rose-600 transition-colors hover:border-rose-600 hover:bg-rose-600 hover:text-white whitespace-nowrap shrink-0 dark:border-rose-400/35 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:border-rose-500 dark:hover:bg-rose-600 dark:hover:text-white"
                           >
-                            <Square className="h-2.5 w-2.5" />
+                            <Square className="h-2.5 w-2.5 fill-current" />
                             Стоп
                           </button>
                         )}
@@ -648,12 +655,19 @@ export function DevicesView({
                     <div className="text-[11px] tabular-nums">
                       {isRunning ? (
                         <span
-                          className={
+                          className={`inline-flex items-center gap-1.5 ${
                             isBooting
                               ? 'text-[#d97706] dark:text-[#fbbf24]'
                               : 'text-[#16a34a] dark:text-[#4ade80]'
-                          }
+                          }`}
                         >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isBooting
+                                ? 'bg-[#d97706] dark:bg-[#fbbf24] animate-pulse'
+                                : 'bg-[#16a34a] dark:bg-[#4ade80]'
+                            }`}
+                          />
                           {deviceStateLabel(running.state)} · {running.serial}
                           {running.androidVersion ? ` · Android ${running.androidVersion}` : ''}
                         </span>
@@ -696,9 +710,9 @@ export function DevicesView({
                           type="button"
                           disabled={busy}
                           onClick={() => onStopDevice(running.serial)}
-                          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#0d1117] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+                          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-[11.5px] font-medium text-rose-600 transition-colors hover:border-rose-600 hover:bg-rose-600 hover:text-white disabled:opacity-60 whitespace-nowrap shrink-0 dark:border-rose-400/35 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:border-rose-500 dark:hover:bg-rose-600 dark:hover:text-white"
                         >
-                          <Square className="h-3 w-3" />
+                          <Square className="h-2.5 w-2.5 fill-current" />
                           Стоп
                         </button>
                         <button
