@@ -82,3 +82,20 @@ test('Все дочерние процессы на Windows запускаютс
   }
 });
 
+test('setupState переводит ошибки avdmanager в понятный русский текст и ведёт по шагам 1→4', () => {
+  const setupSrc = fs.readFileSync(path.join(root, 'src/lib/setupState.ts'), 'utf8');
+  assert.match(setupSrc, /package path is not valid/i);
+  assert.match(setupSrc, /valid system image paths are: null/i);
+  assert.match(setupSrc, /if \(!hasCmdline\) currentStep = 1;/);
+  assert.match(setupSrc, /else if \(!hasEmulatorAndImage\) currentStep = 2;/);
+  assert.match(setupSrc, /else if \(!hasAvd\) currentStep = 3;/);
+  assert.match(setupSrc, /else currentStep = 4;/);
+});
+
+test('Rust create_avd проверяет наличие образа system-images перед запуском avdmanager', () => {
+  const sdkRs = fs.readFileSync(path.join(root, 'src-tauri/src/sdk.rs'), 'utf8');
+  assert.match(sdkRs, /\.join\("system-images"\)/);
+  assert.match(sdkRs, /Образ Android API \{api_level\} ещё не скачан/);
+});
+
+

@@ -135,7 +135,17 @@ pub fn install_sdk_packages(cfg: &AppConfig, packages: &[String]) -> Result<Stri
 pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String, String> {
     let bin = avdmanager_bin(&cfg.sdk_root);
     if !bin.exists() {
-        return Err("avdmanager не найден. Сначала установите command-line tools.".into());
+        return Err("avdmanager не найден. Сначала выполните шаг 1 — скачайте cmdline-tools.".into());
+    }
+    let image_dir = Path::new(&cfg.sdk_root)
+        .join("system-images")
+        .join(format!("android-{api_level}"))
+        .join("google_apis")
+        .join("x86_64");
+    if !image_dir.exists() {
+        return Err(format!(
+            "Образ Android API {api_level} ещё не скачан. Сначала выполните шаг 2 — «Установить эмулятор и Android {api_level}»."
+        ));
     }
     let pkg = format!("system-images;android-{api_level};google_apis;x86_64");
     let mut child = silent_command(&bin)
@@ -155,7 +165,13 @@ pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String,
         .wait_with_output()
         .map_err(|e| format!("Ошибка создания AVD: {e}"))?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if stderr.to_lowercase().contains("package path is not valid") {
+            return Err(format!(
+                "Образ Android API {api_level} ещё не скачан. Сначала выполните шаг 2 — «Установить эмулятор и Android {api_level}»."
+            ));
+        }
+        return Err(stderr);
     }
     Ok(format!("Создано виртуальное устройство '{name}' (API {api_level})."))
 }

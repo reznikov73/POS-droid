@@ -14,6 +14,7 @@ import { DevicesView } from './components/DevicesView';
 import { LogsView } from './components/LogsView';
 import { SetupView } from './components/SetupView';
 import { DEFAULT_CONFIG, PosDroidClient } from './lib/bridge';
+import { humanizeError } from './lib/setupState';
 import type {
   AppConfig,
   DeviceInfo,
@@ -62,7 +63,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.kind === 'error') return;
     const timer = window.setTimeout(() => setNotice(null), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
@@ -81,7 +82,7 @@ export function App() {
         return data.devices[0]?.serial ?? null;
       });
     } catch (e) {
-      showNotice(e instanceof Error ? e.message : String(e), 'error');
+      showNotice(humanizeError(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -108,17 +109,48 @@ export function App() {
     };
   }, [sdkBusy, client]);
 
-  const runAction = async (fn: () => Promise<string | void>, successMsg?: string) => {
+  const runAction = async (fn: () => Promise<string | void>, successMsg?: string): Promise<boolean> => {
     setBusy(true);
     try {
       const result = await fn();
       if (typeof result === 'string' && result) showNotice(result, 'ok');
       else if (successMsg) showNotice(successMsg, 'ok');
+      return true;
     } catch (e) {
-      showNotice(e instanceof Error ? e.message : String(e), 'error');
+      showNotice(humanizeError(e), 'error');
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleDownloadTools = () => {
+    void runAction(async () => {
+      setSdkBusy(true);
+      try {
+        await client.downloadCmdlineTools();
+        const p = await client.getInstallProgress();
+        if (p) setInstallProgress(p);
+        await refreshAll();
+      } finally {
+        setSdkBusy(false);
+      }
+    }, 'Официальные command-line tools установлены. Теперь выполните шаг 2.');
+  };
+
+  const handleInstallPreset = (packages: string[]) => {
+    void runAction(async () => {
+      setSdkBusy(true);
+      try {
+        const msg = await client.installPackages(packages);
+        const p = await client.getInstallProgress();
+        if (p) setInstallProgress(p);
+        await refreshAll();
+        return msg;
+      } finally {
+        setSdkBusy(false);
+      }
+    });
   };
 
   const activeNav = NAV_ITEMS.find((i) => i.id === section) ?? NAV_ITEMS[0];
@@ -244,11 +276,15 @@ export function App() {
               environment={environment}
               selectedSerial={selectedSerial}
               config={config}
+              progress={installProgress}
+              sdkBusy={sdkBusy}
               busy={busy}
               httpUrl={httpConn?.baseUrl ?? ''}
               onSelectSerial={setSelectedSerial}
               onRefresh={() => void refreshAll()}
               onOpenSetup={() => setSection('setup')}
+              onDownloadTools={handleDownloadTools}
+              onInstallPreset={handleInstallPreset}
               onStartAvd={(name, ramMb, headless) =>
                 void runAction(async () => {
                   const msg = await client.startAvd(name, ramMb, headless);
@@ -264,7 +300,7 @@ export function App() {
                 })
               }
               onCreateAvd={(name, apiLevel) =>
-                void runAction(async () => {
+                runAction(async () => {
                   const msg = await client.createAvd(name, apiLevel);
                   await refreshAll();
                   return msg;
@@ -334,6 +370,7 @@ export function App() {
               mode={client.mode}
               config={config}
               environment={environment}
+              avdsCount={avds.length}
               progress={installProgress}
               busy={busy}
               onSavePaths={(sdkRoot, avdHome) =>
@@ -343,34 +380,10 @@ export function App() {
                   await refreshAll();
                 }, 'Пути сохранены.')
               }
-              onDownloadTools={() =>
-                void runAction(async () => {
-                  setSdkBusy(true);
-                  try {
-                    await client.downloadCmdlineTools();
-                    const p = await client.getInstallProgress();
-                    if (p) setInstallProgress(p);
-                    await refreshAll();
-                  } finally {
-                    setSdkBusy(false);
-                  }
-                }, 'Официальные command-line tools установлены.')
-              }
-              onInstallPreset={(packages) =>
-                void runAction(async () => {
-                  setSdkBusy(true);
-                  try {
-                    const msg = await client.installPackages(packages);
-                    const p = await client.getInstallProgress();
-                    if (p) setInstallProgress(p);
-                    await refreshAll();
-                    return msg;
-                  } finally {
-                    setSdkBusy(false);
-                  }
-                })
-              }
+              onDownloadTools={handleDownloadTools}
+              onInstallPreset={handleInstallPreset}
               onClearCache={() => void runAction(() => client.clearCache())}
+              onOpenDevices={() => setSection('devices')}
             />
           )}
 
