@@ -1,0 +1,10 @@
+{
+  "models": {
+    "GigaChat/GigaChat-4-708B-A41": {
+      "observedMax": 130926,
+      "updatedAt": "2027-01-01T01:27:11.080Z",
+      "factor": 1.0765990190280574,
+      "samples": 80
+    }
+  }
+}

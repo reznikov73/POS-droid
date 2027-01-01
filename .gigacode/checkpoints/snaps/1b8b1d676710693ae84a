@@ -1,0 +1,91 @@
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathValidation {
+    pub path: String,
+    pub valid: bool,
+    pub has_spaces: bool,
+    pub has_non_ascii: bool,
+    pub warnings: Vec<String>,
+}
+
+/// Проверяет путь SDK/AVD: инструменты Android на Windows часто ломаются
+/// на пробелах и кириллице в пути (например, `C:\Users\Иван\...`).
+pub fn validate_android_path(raw: &str) -> PathValidation {
+    let trimmed = raw.trim().to_string();
+    let has_spaces = trimmed.chars().any(|c| c.is_whitespace());
+    let has_non_ascii = !trimmed.is_ascii();
+    let mut warnings = Vec::new();
+
+    if trimmed.is_empty() {
+        warnings.push("Укажите путь к папке для SDK и образов Android.".into());
+    }
+    if has_spaces {
+        warnings.push("В пути есть пробелы — утилиты Android SDK могут работать со сбоями.".into());
+    }
+    if has_non_ascii {
+        warnings.push("В пути есть кириллица или не-ASCII символы — рекомендуется латиница (например, D:\\Android\\Sdk).".into());
+    }
+
+    PathValidation {
+        path: trimmed,
+        valid: !warnings.iter().any(|w| w.contains("Укажите")),
+        has_spaces,
+        has_non_ascii,
+        warnings,
+    }
+}
+
+pub fn exe(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+pub fn bat(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.bat")
+    } else {
+        name.to_string()
+    }
+}
+
+pub fn adb_bin(sdk_root: &str) -> PathBuf {
+    Path::new(sdk_root).join("platform-tools").join(exe("adb"))
+}
+
+pub fn emulator_bin(sdk_root: &str) -> PathBuf {
+    Path::new(sdk_root).join("emulator").join(exe("emulator"))
+}
+
+pub fn sdkmanager_bin(sdk_root: &str) -> PathBuf {
+    Path::new(sdk_root)
+        .join("cmdline-tools")
+        .join("latest")
+        .join("bin")
+        .join(bat("sdkmanager"))
+}
+
+pub fn avdmanager_bin(sdk_root: &str) -> PathBuf {
+    Path::new(sdk_root)
+        .join("cmdline-tools")
+        .join("latest")
+        .join("bin")
+        .join(bat("avdmanager"))
+}
+
+pub fn scrcpy_bin(sdk_root: &str) -> PathBuf {
+    Path::new(sdk_root).join("scrcpy").join(exe("scrcpy"))
+}
+
+pub fn resolve_tool(candidate: PathBuf, fallback_name: &str) -> String {
+    if candidate.exists() {
+        candidate.to_string_lossy().to_string()
+    } else {
+        fallback_name.to_string()
+    }
+}

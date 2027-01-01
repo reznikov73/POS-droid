@@ -1,0 +1,40 @@
+{
+  "tasks": [
+    {
+      "id": "tauri-dev",
+      "label": "Запуск приложения (Tauri dev)",
+      "command": "npm run tauri:dev",
+      "kind": "run"
+    },
+    {
+      "id": "vite-dev",
+      "label": "Dev-сервер Vite",
+      "command": "npm run dev",
+      "kind": "run"
+    },
+    {
+      "id": "tauri-build",
+      "label": "Сборка приложения (Tauri)",
+      "command": "npm run tauri:build",
+      "kind": "build"
+    },
+    {
+      "id": "windows-bat",
+      "label": "Сборка Windows (bat)",
+      "command": "build-windows.bat",
+      "kind": "build"
+    },
+    {
+      "id": "vite-build",
+      "label": "Сборка фронтенда (Vite)",
+      "command": "npm run build",
+      "kind": "build"
+    },
+    {
+      "id": "lint",
+      "label": "Проверка типов (tsc)",
+      "command": "npm run lint",
+      "kind": "custom"
+    }
+  ]
+}
