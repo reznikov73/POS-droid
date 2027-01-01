@@ -12,6 +12,7 @@ pub struct DeviceInfo {
     pub kind: String, // "emulator" | "physical"
     pub model: Option<String>,
     pub android_version: Option<String>,
+    pub avd_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,12 +82,29 @@ pub fn list_devices(cfg: &AppConfig) -> Result<Vec<DeviceInfo>, String> {
         } else {
             None
         };
+        let avd_name = if kind == "emulator" {
+            adb_target(cfg, Some(&serial))
+                .args(["emu", "avd", "name"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| {
+                    let s = String::from_utf8_lossy(&o.stdout);
+                    s.lines()
+                        .map(|l| l.trim())
+                        .find(|l| !l.is_empty() && *l != "OK")
+                        .map(|l| l.to_string())
+                })
+        } else {
+            None
+        };
         devices.push(DeviceInfo {
             serial,
             state,
             kind,
             model,
             android_version,
+            avd_name,
         });
     }
     Ok(devices)

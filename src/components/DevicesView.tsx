@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Smartphone,
   Square,
+  Trash2,
 } from 'lucide-react';
 import { SDK_PRESETS } from '../lib/bridge';
 import { computeSetupStatus } from '../lib/setupState';
@@ -36,6 +37,7 @@ interface DevicesViewProps {
   onStartAvd: (name: string, ramMb: number, headless: boolean) => void;
   onStopDevice: (serial: string) => void;
   onCreateAvd: (name: string, apiLevel: number) => Promise<boolean>;
+  onDeleteAvd: (name: string) => void;
   onDownloadTools: () => void;
   onInstallPreset: (packages: string[]) => void;
   onConnectHttp: (conn: HttpConnection) => void;
@@ -50,6 +52,15 @@ const DEFAULT_EMULATOR_PACKAGES =
     'emulator',
     'system-images;android-34;google_apis;x86_64',
   ];
+
+const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
+
+function deviceStateLabel(state: string): string {
+  if (state === 'device') return 'Запущен';
+  if (state === 'offline') return 'Загружается…';
+  if (state === 'unauthorized') return 'Нужен доступ USB';
+  return state;
+}
 
 export function DevicesView({
   mode,
@@ -66,6 +77,7 @@ export function DevicesView({
   onStartAvd,
   onStopDevice,
   onCreateAvd,
+  onDeleteAvd,
   onDownloadTools,
   onInstallPreset,
   onConnectHttp,
@@ -78,6 +90,7 @@ export function DevicesView({
   const [newAvdName, setNewAvdName] = useState('Pixel_API34');
   const [newAvdApi, setNewAvdApi] = useState(34);
   const [showCreate, setShowCreate] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState(httpUrl || 'http://127.0.0.1:47210');
   const [tokenInput, setTokenInput] = useState('');
 
@@ -99,6 +112,28 @@ export function DevicesView({
 
   const progressPct = Math.round((setup.completedCount / 4) * 100);
   const createBlocked = isTauri && !setup.canCreateAvd;
+
+  const trimmedNewName = newAvdName.trim();
+  const newNameError =
+    trimmedNewName.length === 0
+      ? 'Укажите имя устройства.'
+      : !AVD_NAME_RE.test(trimmedNewName)
+        ? 'Только латинские буквы, цифры, точка, _ и - (например: Pixel_API34).'
+        : null;
+
+  // Связываем сохранённые профили AVD с реально запущенными эмуляторами.
+  const runningByAvd = useMemo(() => {
+    const map = new Map<string, DeviceInfo>();
+    for (const d of devices) {
+      if (d.avdName) {
+        map.set(d.avdName.toLowerCase(), d);
+      }
+    }
+    return map;
+  }, [devices]);
+
+  const runningCount = devices.length;
+  const stoppedAvdCount = avds.filter((name) => !runningByAvd.has(name.toLowerCase())).length;
 
   const wizardSteps = [
     {
@@ -167,8 +202,8 @@ export function DevicesView({
         <div className="min-w-0">
           <h1 className="text-[14px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Устройства
-            <span className="ml-2 font-normal text-[11.5px] text-slate-500 tabular-nums dark:text-slate-400">
-              {devices.length} активн. · {avds.length} AVD
+            <span className="ml-2 text-[11.5px] font-normal text-slate-500 tabular-nums dark:text-slate-400">
+              {runningCount} запущено · {stoppedAvdCount} остановлено
             </span>
           </h1>
         </div>
@@ -390,11 +425,11 @@ export function DevicesView({
             Образ <span className="font-mono">google_apis;x86_64</span> · профиль Pixel 6.
           </p>
           <form
-            className="mt-2.5 grid gap-2 sm:grid-cols-[1fr_135px_auto]"
+            className="mt-2.5 grid gap-2 sm:grid-cols-[1fr_115px_auto]"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!newAvdName.trim()) return;
-              const ok = await onCreateAvd(newAvdName.trim(), newAvdApi);
+              if (newNameError) return;
+              const ok = await onCreateAvd(trimmedNewName, newAvdApi);
               if (ok) setShowCreate(false);
             }}
           >
@@ -402,10 +437,13 @@ export function DevicesView({
               type="text"
               value={newAvdName}
               onChange={(e) => setNewAvdName(e.target.value)}
-              pattern="[A-Za-z0-9._-]+"
               placeholder="Pixel_API34"
               aria-label="Имя устройства"
-              className="h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 font-mono text-[11.5px] text-slate-900 dark:border-[#242f3d] dark:bg-[#0d1117] dark:text-slate-100"
+              className={`h-7 w-full rounded-md border bg-slate-50 px-2.5 font-mono text-[11.5px] text-slate-900 dark:bg-[#0d1117] dark:text-slate-100 ${
+                newNameError
+                  ? 'border-amber-400 dark:border-amber-500/70'
+                  : 'border-slate-200 dark:border-[#242f3d]'
+              }`}
             />
             <select
               value={newAvdApi}
@@ -429,7 +467,7 @@ export function DevicesView({
             <div className="flex items-center gap-1.5">
               <button
                 type="submit"
-                disabled={busy || createBlocked}
+                disabled={busy || createBlocked || Boolean(newNameError)}
                 className="h-7 rounded-md bg-[#22a06b] px-3 text-[11.5px] font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 Создать
@@ -443,27 +481,36 @@ export function DevicesView({
               </button>
             </div>
           </form>
+          {newNameError ? (
+            <p className="mt-1.5 text-[11px] text-[#d97706] dark:text-[#fbbf24]">
+              {newNameError}
+            </p>
+          ) : (
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Допустимы: латинские буквы, цифры, точка, _ и -.
+            </p>
+          )}
         </section>
       )}
 
       <section className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[12px] font-semibold text-slate-700 dark:text-slate-300">
-            Подключённые сейчас
+            Запущены сейчас
           </h2>
           <span className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-            {devices.length} активн.
+            {runningCount}
           </span>
         </div>
         {devices.length === 0 ? (
-          <div className="rounded-lg border border-slate-200/90 bg-white px-4 py-5 text-center dark:border-[#1f2733] dark:bg-[#131922]">
+          <div className="rounded-lg border border-slate-200/90 bg-white px-4 py-4 text-center dark:border-[#1f2733] dark:bg-[#131922]">
             <MonitorSmartphone className="mx-auto h-5 w-5 text-slate-400 dark:text-slate-500" />
-            <p className="mt-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-200">
-              Активных устройств пока нет
+            <p className="mt-1 text-[12px] font-medium text-slate-700 dark:text-slate-200">
+              Сейчас ничего не запущено
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               {setup.hasAvd
-                ? 'Запустите профиль AVD ниже или подключите телефон по USB.'
+                ? 'Нажмите «Запустить» у нужного профиля ниже или подключите телефон по USB.'
                 : 'Подключите телефон по USB или завершите настройку выше.'}
             </p>
           </div>
@@ -475,13 +522,14 @@ export function DevicesView({
                   <th className="px-3 py-1.5">Устройство</th>
                   <th className="px-3 py-1.5">Тип</th>
                   <th className="px-3 py-1.5">Android</th>
-                  <th className="px-3 py-1.5">Состояние</th>
+                  <th className="px-3 py-1.5">Статус</th>
                   <th className="px-3 py-1.5 text-right">Действие</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#1a222d]">
                 {devices.map((d) => {
                   const isActive = selectedSerial === d.serial;
+                  const title = d.avdName || d.model || d.serial;
                   return (
                     <tr
                       key={d.serial}
@@ -494,10 +542,10 @@ export function DevicesView({
                     >
                       <td className="px-3 py-1.5">
                         <div className="flex items-center gap-2">
-                          <Smartphone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#22a06b]" />
                           <div className="min-w-0">
                             <span className="font-medium text-slate-900 dark:text-slate-100">
-                              {d.model || d.serial}
+                              {title}
                             </span>
                             <span className="ml-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                               {d.serial}
@@ -519,7 +567,7 @@ export function DevicesView({
                               : 'text-[#d97706] dark:text-[#fbbf24]'
                           }
                         >
-                          {d.state === 'device' ? 'Готов' : d.state}
+                          {deviceStateLabel(d.state)}
                         </span>
                       </td>
                       <td className="px-3 py-1.5 text-right">
@@ -550,7 +598,7 @@ export function DevicesView({
         <section className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[12px] font-semibold text-slate-700 dark:text-slate-300">
-              Виртуальные профили (AVD)
+              Сохранённые профили (AVD)
             </h2>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-slate-400">
               <div className="flex items-center gap-0.5 rounded-md bg-slate-200/70 p-0.5 dark:bg-[#131922]">
@@ -581,30 +629,115 @@ export function DevicesView({
             </div>
           </div>
           <div className="divide-y divide-slate-100 rounded-lg border border-slate-200/90 bg-white dark:divide-[#1a222d] dark:border-[#1f2733] dark:bg-[#131922]">
-            {avds.map((name) => (
-              <div
-                key={name}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <div className="truncate font-mono text-[12px] font-medium text-slate-900 dark:text-slate-100">
-                    {name}
+            {avds.map((name) => {
+              const running = runningByAvd.get(name.toLowerCase()) ?? null;
+              const isRunning = running !== null;
+              const isBooting = running !== null && running.state !== 'device';
+              const confirming = confirmDelete === name;
+              return (
+                <div
+                  key={name}
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 transition-colors ${
+                    isRunning ? 'bg-[#22a06b]/6 dark:bg-[#22a06b]/8' : ''
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-[12px] font-medium text-slate-900 dark:text-slate-100">
+                      {name}
+                    </div>
+                    <div className="text-[11px] tabular-nums">
+                      {isRunning ? (
+                        <span
+                          className={
+                            isBooting
+                              ? 'text-[#d97706] dark:text-[#fbbf24]'
+                              : 'text-[#16a34a] dark:text-[#4ade80]'
+                          }
+                        >
+                          {deviceStateLabel(running.state)} · {running.serial}
+                          {running.androidVersion ? ` · Android ${running.androidVersion}` : ''}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Остановлен · {ramMb / 1024} ГБ ОЗУ · {headless ? 'без окна' : 'с окном'}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-                    {ramMb / 1024} ГБ ОЗУ · GPU auto · {headless ? 'фоновый' : 'с окном'}
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {confirming ? (
+                      <>
+                        <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                          Удалить?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmDelete(null);
+                            onDeleteAvd(name);
+                          }}
+                          className="h-7 rounded-md bg-[#dc2626] px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-[#b91c1c] disabled:opacity-60 whitespace-nowrap"
+                        >
+                          Да
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(null)}
+                          className="h-7 rounded-md border border-slate-200 px-2 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 whitespace-nowrap dark:border-[#242f3d] dark:text-slate-300 dark:hover:bg-[#1a222f]"
+                        >
+                          Нет
+                        </button>
+                      </>
+                    ) : isRunning ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onStopDevice(running.serial)}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap shrink-0 dark:border-[#242f3d] dark:bg-[#0d1117] dark:text-slate-200 dark:hover:bg-[#1a222f]"
+                        >
+                          <Square className="h-3 w-3" />
+                          Стоп
+                        </button>
+                        <button
+                          type="button"
+                          disabled
+                          title="Сначала остановите устройство, потом удаляйте"
+                          aria-label={`Удалить ${name}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-400 opacity-45 cursor-not-allowed dark:border-[#242f3d]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onStartAvd(name, ramMb, headless)}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#22a06b] px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-60 whitespace-nowrap shrink-0"
+                        >
+                          <Play className="h-3 w-3" />
+                          Запустить
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || !isTauri}
+                          onClick={() => setConfirmDelete(name)}
+                          title={`Удалить профиль ${name}`}
+                          aria-label={`Удалить ${name}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-[#dc2626] disabled:opacity-50 dark:border-[#242f3d] dark:text-slate-400 dark:hover:border-red-900/60 dark:hover:bg-red-950/30 dark:hover:text-[#f87171]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onStartAvd(name, ramMb, headless)}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#22a06b] px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#1c8a5c] disabled:opacity-60 whitespace-nowrap shrink-0"
-                >
-                  <Play className="h-3 w-3" />
-                  Запустить
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

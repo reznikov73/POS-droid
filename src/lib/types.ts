@@ -54,6 +54,7 @@ export interface DeviceInfo {
   kind: 'emulator' | 'physical' | string;
   model: string | null;
   androidVersion: string | null;
+  avdName?: string | null;
 }
 
 export interface LogEntry {

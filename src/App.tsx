@@ -258,20 +258,31 @@ export function App() {
               onStartAvd={(name, ramMb, headless) =>
                 void runAction(async () => {
                   const msg = await client.startAvd(name, ramMb, headless);
-                  window.setTimeout(() => void refreshAll(), 2000);
+                  for (const delay of [2000, 5000, 9000, 14000]) {
+                    window.setTimeout(() => void refreshAll(), delay);
+                  }
                   return msg;
                 })
               }
               onStopDevice={(serial) =>
                 void runAction(async () => {
                   const msg = await client.stopDevice(serial);
-                  window.setTimeout(() => void refreshAll(), 1500);
+                  for (const delay of [1500, 4000]) {
+                    window.setTimeout(() => void refreshAll(), delay);
+                  }
                   return msg;
                 })
               }
               onCreateAvd={(name, apiLevel) =>
                 runAction(async () => {
                   const msg = await client.createAvd(name, apiLevel);
+                  await refreshAll();
+                  return msg;
+                })
+              }
+              onDeleteAvd={(name) =>
+                void runAction(async () => {
+                  const msg = await client.deleteAvd(name);
                   await refreshAll();
                   return msg;
                 })

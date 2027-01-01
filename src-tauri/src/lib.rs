@@ -201,6 +201,14 @@ async fn create_avd(state: State<'_, ManagedConfig>, name: String, api_level: u3
 }
 
 #[tauri::command]
+async fn delete_avd(state: State<'_, ManagedConfig>, name: String) -> Result<String, String> {
+    let cfg = read_cfg(&state);
+    tokio::task::spawn_blocking(move || sdk::delete_avd(&cfg, &name))
+        .await
+        .map_err(|e| format!("Сбой фоновой задачи удаления AVD: {e}"))?
+}
+
+#[tauri::command]
 fn clear_download_cache(state: State<ManagedConfig>) -> Result<String, String> {
     sdk::clear_download_cache(&read_cfg(&state))
 }
@@ -247,6 +255,7 @@ pub fn run() {
             download_cmdline_tools,
             install_sdk_packages,
             create_avd,
+            delete_avd,
             clear_download_cache,
             sync_windows_env,
         ])

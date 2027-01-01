@@ -143,7 +143,26 @@ pub fn install_sdk_packages(cfg: &AppConfig, packages: &[String]) -> Result<Stri
     }
 }
 
+/// Проверяет, что имя AVD состоит только из символов, допустимых `avdmanager`.
+pub fn validate_avd_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Укажите имя устройства (например: Pixel_API34).".into());
+    }
+    let valid = trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if !valid {
+        return Err(
+            "Имя устройства может содержать только латиницу, цифры, точку, _ и - (например: Pixel_API34)."
+                .into(),
+        );
+    }
+    Ok(trimmed.to_string())
+}
+
 pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String, String> {
+    let clean_name = validate_avd_name(name)?;
     let bin = avdmanager_bin(&cfg.sdk_root);
     if !bin.exists() {
         return Err("avdmanager не найден. Сначала выполните шаг 1 — скачайте cmdline-tools.".into());
@@ -162,7 +181,7 @@ pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String,
     let mut child = silent_command(&bin)
         .env("ANDROID_SDK_ROOT", &cfg.sdk_root)
         .env("ANDROID_AVD_HOME", &cfg.avd_home)
-        .args(["create", "avd", "-n", name.trim(), "-k", &pkg, "-d", "pixel_6", "--force"])
+        .args(["create", "avd", "-n", &clean_name, "-k", &pkg, "-d", "pixel_6", "--force"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -184,7 +203,7 @@ pub fn create_avd(cfg: &AppConfig, name: &str, api_level: u32) -> Result<String,
         }
         return Err(stderr);
     }
-    Ok(format!("Создано виртуальное устройство '{name}' (API {api_level})."))
+    Ok(format!("Создано виртуальное устройство '{clean_name}' (API {api_level})."))
 }
 
 pub fn clear_download_cache(cfg: &AppConfig) -> Result<String, String> {
@@ -198,4 +217,55 @@ pub fn clear_download_cache(cfg: &AppConfig) -> Result<String, String> {
         fs::remove_dir_all(&temp_dir).map_err(|e| format!("Не удалось очистить .temp: {e}"))?;
     }
     Ok("Временный кэш загрузок SDK очищен.".into())
+}
+
+pub fn delete_avd(cfg: &AppConfig, name: &str) -> Result<String, String> {
+    let clean_name = validate_avd_name(name)?;
+    if let Ok(devices) = crate::adb::list_devices(cfg) {
+        if let Some(running) = devices.iter().find(|d| {
+            d.avd_name
+                .as_deref()
+                .map(|a| a.eq_ignore_ascii_case(&clean_name))
+                .unwrap_or(false)
+        }) {
+            return Err(format!(
+                "Устройство '{clean_name}' сейчас запущено ({}). Сначала нажмите «Стоп», затем удалите.",
+                running.serial
+            ));
+        }
+    }
+
+    let bin = avdmanager_bin(&cfg.sdk_root);
+    if !bin.exists() {
+        return Err("avdmanager не найден. Сначала выполните шаг 1 — скачайте cmdline-tools.".into());
+    }
+
+    // Сначала удаляем с ANDROID_AVD_HOME из настроек POS Droid.
+    let run_delete = |use_cfg_home: bool| {
+        let mut cmd = silent_command(&bin);
+        cmd.env("ANDROID_SDK_ROOT", &cfg.sdk_root);
+        if use_cfg_home {
+            cmd.env("ANDROID_AVD_HOME", &cfg.avd_home);
+        }
+        cmd.args(["delete", "avd", "-n", &clean_name]).output()
+    };
+
+    let mut out = run_delete(true).map_err(|e| format!("Не удалось запустить avdmanager: {e}"))?;
+    if !out.status.success() {
+        // Фолбэк для старых AVD, созданных в %USERPROFILE%\.android\avd.
+        if let Ok(retry) = run_delete(false) {
+            if retry.status.success() {
+                out = retry;
+            }
+        }
+    }
+
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let details = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(format!("Не удалось удалить профиль '{clean_name}': {details}"));
+    }
+
+    Ok(format!("Виртуальное устройство '{clean_name}' удалено."))
 }

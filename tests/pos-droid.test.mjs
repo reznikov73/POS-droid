@@ -114,3 +114,14 @@ test('win_env.rs обновляет ANDROID_HOME и PATH через HKCU без 
   const sdkRs = fs.readFileSync(path.join(root, 'src-tauri/src/sdk.rs'), 'utf8');
   assert.match(sdkRs, /win_env::sync_user_android_env/);
 });
+
+test('AVD поддерживает определение запущенного имени, удаление и понятную валидацию кириллицы', () => {
+  const adbRs = fs.readFileSync(path.join(root, 'src-tauri/src/adb.rs'), 'utf8');
+  assert.match(adbRs, /avd_name/);
+  assert.match(adbRs, /"emu", "avd", "name"/);
+  const sdkRs = fs.readFileSync(path.join(root, 'src-tauri/src/sdk.rs'), 'utf8');
+  assert.match(sdkRs, /pub fn delete_avd/);
+  assert.match(sdkRs, /pub fn validate_avd_name/);
+  const setupTs = fs.readFileSync(path.join(root, 'src/lib/setupState.ts'), 'utf8');
+  assert.match(setupTs, /contains invalid characters/);
+});

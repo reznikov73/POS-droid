@@ -421,6 +421,13 @@ export class PosDroidClient {
     throw new Error('Установка пакетов SDK выполняется в настольной версии POS Droid (Windows).');
   }
 
+  async deleteAvd(name: string): Promise<string> {
+    if (this.mode === 'tauri') {
+      return this.invoke<string>('delete_avd', { name });
+    }
+    throw new Error('Удаление AVD выполняется в настольной версии POS Droid (Windows).');
+  }
+
   async createAvd(name: string, apiLevel: number): Promise<string> {
     if (this.mode === 'tauri') {
       return this.invoke<string>('create_avd', { name, apiLevel });

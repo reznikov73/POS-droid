@@ -85,5 +85,8 @@ export function humanizeError(raw: unknown): string {
   if (lower.includes('не удалось запустить emulator')) {
     return 'Эмулятор Android ещё не установлен. Выполните шаг 2 в разделе «Компоненты SDK».';
   }
+  if (lower.includes('contains invalid characters') || lower.includes('allowed characters are')) {
+    return 'Имя устройства может содержать только латиницу, цифры, точку, _ и - (например: Pixel_API34).';
+  }
   return text;
 }
