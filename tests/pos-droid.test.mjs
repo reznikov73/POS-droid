@@ -208,3 +208,13 @@ test('POS Droid отдаёт поля совместимости окружен�
   assert.ok(adbRs.includes('b"MZ"'), 'validate_apk_file должен отклонять Windows PE/exe');
   assert.ok(adbRs.includes('b"PK"'), 'validate_apk_file должен проверять ZIP-сигнатуру PK');
 });
+
+test('POS Droid: явная ошибка при нескольких устройствах и эндпоинт /api/tap-index', () => {
+  const adbRs = fs.readFileSync(path.join(root, 'src-tauri/src/adb.rs'), 'utf8');
+  const apiRs = fs.readFileSync(path.join(root, 'src-tauri/src/api.rs'), 'utf8');
+  assert.ok(adbRs.includes('fn resolve_device_serial('), 'нужен resolve_device_serial');
+  assert.ok(adbRs.includes('Подключено несколько устройств Android'), 'ошибка должна перечислять serial');
+  assert.ok(adbRs.includes('pub fn tap_by_index('), 'нужен tap_by_index');
+  assert.ok(apiRs.includes('/api/tap-index'), 'нужен роут /api/tap-index');
+  assert.ok(!adbRs.includes('Command::new('), 'adb.rs должен использовать silent_command');
+});
