@@ -22,3 +22,7 @@ src-tauri/gen/
 /.gigacode/checkpoints/manifest.json
 # lock-файл Rust-сборки (пересоздаётся cargo, не коммитить)
 src-tauri/Cargo.lock
+/docs/перенос-sdk-на-e-промт.txt
+
+# локальные токены и ключи подписи (github/gitverse/password, ratnext.jks, update-key.pk8) — НЕ коммитить
+/ratnext/
