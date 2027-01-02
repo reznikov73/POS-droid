@@ -243,6 +243,14 @@ test('POS Droid v0.2.3: автоустановка scrcpy с GitHub и кноп�
   assert.match(appTsx, /handleInstallScrcpy/);
   assert.match(setupView, /onInstallScrcpy/);
   assert.match(setupView, /Установить scrcpy/);
+
+  // Надёжность: таймаут HTTP, удаление временного zip при ошибке, блокировка параллельной установки, spawn_blocking и scrcpy в PATH.
+  assert.match(scrcpyRs, /connect_timeout/);
+  assert.match(scrcpyRs, /struct TempFileGuard/);
+  assert.match(scrcpyRs, /struct InstallGuard/);
+  assert.match(scrcpyRs, /spawn_blocking/);
+  const winEnvRs = read('src-tauri/src/win_env.rs');
+  assert.match(winEnvRs, /\\scrcpy/);
 });
 
 test('POS Droid: явная ошибка при нескольких устройствах и эндпоинт /api/tap-index', () => {

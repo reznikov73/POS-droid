@@ -31,6 +31,7 @@ pub fn is_android_sdk_bin_entry(entry: &str) -> bool {
         "\\android\\sdk\\cmdline-tools\\latest\\bin",
         "\\android\\sdk\\cmdline-tools\\bin",
         "\\android\\sdk\\tools\\bin",
+        "\\android\\sdk\\scrcpy",
     ];
     SUFFIXES.iter().any(|s| norm.ends_with(s))
 }
@@ -43,6 +44,7 @@ pub fn sdk_bin_subdirs(sdk_root: &str) -> Vec<String> {
         format!(r"{base}\platform-tools"),
         format!(r"{base}\emulator"),
         format!(r"{base}\cmdline-tools\latest\bin"),
+        format!(r"{base}\scrcpy"),
     ]
 }
 
@@ -259,11 +261,12 @@ mod tests {
             vec![
                 r"E:\Android\Sdk\platform-tools",
                 r"E:\Android\Sdk\cmdline-tools\latest\bin",
+                r"E:\Android\Sdk\scrcpy",
             ]
         );
         assert_eq!(
             merged,
-            r"%USERPROFILE%\.cargo\bin;D:\Git\cmd;E:\Android\Sdk\platform-tools;E:\Android\Sdk\emulator;E:\Android\Sdk\cmdline-tools\latest\bin"
+            r"%USERPROFILE%\.cargo\bin;D:\Git\cmd;E:\Android\Sdk\platform-tools;E:\Android\Sdk\emulator;E:\Android\Sdk\cmdline-tools\latest\bin;E:\Android\Sdk\scrcpy"
         );
     }
 
@@ -285,6 +288,7 @@ mod tests {
     fn detects_android_sdk_bin_suffixes_case_insensitively() {
         assert!(is_android_sdk_bin_entry(r"c:\users\rez\appdata\local\android\sdk\platform-tools\"));
         assert!(is_android_sdk_bin_entry(r"E:/Android/Sdk/cmdline-tools/latest/bin"));
+        assert!(is_android_sdk_bin_entry(r"E:/Android/Sdk/scrcpy"));
         assert!(!is_android_sdk_bin_entry(r"C:\Tools\adb"));
     }
 }

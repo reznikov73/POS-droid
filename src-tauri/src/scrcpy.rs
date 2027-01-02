@@ -7,6 +7,8 @@ use serde_json::Value;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// GitHub API: последний релиз scrcpy (Genymobile).
 pub const SCRCPY_LATEST_API: &str = "https://api.github.com/repos/Genymobile/scrcpy/releases/latest";
@@ -15,6 +17,26 @@ pub const SCRCPY_LATEST_API: &str = "https://api.github.com/repos/Genymobile/scr
 pub const SCRCPY_FALLBACK_URL: &str =
     "https://github.com/Genymobile/scrcpy/releases/download/v3.1/scrcpy-win64-v3.1.zip";
 const SCRCPY_FALLBACK_TAG: &str = "v3.1";
+
+static SCRCPY_INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// Гарантирует сброс флага установки scrcpy при любом выходе (включая ошибки).
+struct InstallGuard;
+
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        SCRCPY_INSTALLING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Удаляет временный zip-архив при любом выходе из функции (успех или ошибка).
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,15 +161,69 @@ fn extract_write_error(e: std::io::Error) -> String {
     format!("{e}. Если scrcpy уже запущен — закройте его окна и повторите установку.")
 }
 
+fn extract_scrcpy_zip(zip_path: &Path, target: &Path) -> Result<(), String> {
+    fs::create_dir_all(target).map_err(|e| e.to_string())?;
+    let zip_file = File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut archive = zip::ZipArchive::new(zip_file).map_err(|e| e.to_string())?;
+
+    // Решаем по всем записям сразу: если все лежат в одной общей верхней папке
+    // (типичный layout `scrcpy-win64-v3.1/…`), срезаем её; иначе распаковываем
+    // как есть — будущий релиз без верхней папки не сломается.
+    let mut safe_names: Vec<Option<PathBuf>> = Vec::with_capacity(archive.len());
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        safe_names.push(entry.enclosed_name().map(|p| p.to_owned()));
+    }
+    let all_names: Vec<&Path> = safe_names.iter().flatten().map(|p| p.as_path()).collect();
+    let strip_top = zip_has_common_top_dir(&all_names);
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        // Защита от path traversal внутри zip-архива.
+        let Some(safe_name) = safe_names[i].as_deref() else {
+            continue;
+        };
+        let rest = if strip_top {
+            // Корневая запись (сама верхняя папка) распаковке не подлежит.
+            match strip_zip_top_dir(safe_name) {
+                Some(p) => p,
+                None => continue,
+            }
+        } else {
+            safe_name.to_path_buf()
+        };
+        let out_path = target.join(&rest);
+        if entry.is_dir() {
+            fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let mut out = File::create(&out_path).map_err(extract_write_error)?;
+            std::io::copy(&mut entry, &mut out).map_err(extract_write_error)?;
+        }
+    }
+    Ok(())
+}
+
 /// Скачивает последний релиз scrcpy с GitHub, распаковывает в `<sdk_root>\scrcpy`,
 /// проверяет наличие `scrcpy.exe` и обновляет переменные среды (ANDROID_HOME, PATH).
 pub async fn download_scrcpy<F>(cfg: &AppConfig, mut on_progress: F) -> Result<String, String>
 where
     F: FnMut(InstallProgress),
 {
+    if SCRCPY_INSTALLING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Установка scrcpy уже выполняется. Дождитесь завершения текущей загрузки.".into());
+    }
+    let _install_guard = InstallGuard;
+
     let root = Path::new(&cfg.sdk_root);
     fs::create_dir_all(root).map_err(|e| format!("Не удалось создать папку SDK: {e}"))?;
     let zip_path = root.join("scrcpy-temp.zip");
+    let _zip_guard = TempFileGuard(zip_path.clone());
 
     on_progress(InstallProgress {
         step: "download".into(),
@@ -155,11 +231,16 @@ where
         message: "Определяем последнюю версию scrcpy…".into(),
     });
 
-    let http = reqwest::Client::new();
+    let http = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|e| format!("Не удалось инициализировать HTTP-клиент: {e}"))?;
     let (url, tag) = match http
         .get(SCRCPY_LATEST_API)
         .header("User-Agent", "POS-Droid")
         .header("Accept", "application/vnd.github+json")
+        .timeout(Duration::from_secs(15))
         .send()
         .await
     {
@@ -216,48 +297,12 @@ where
     });
 
     let target = root.join("scrcpy");
-    fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-    let zip_file = File::open(&zip_path).map_err(|e| e.to_string())?;
-    let mut archive = zip::ZipArchive::new(zip_file).map_err(|e| e.to_string())?;
-
-    // Решаем по всем записям сразу: если все лежат в одной общей верхней папке
-    // (типичный layout `scrcpy-win64-v3.1/…`), срезаем её; иначе распаковываем
-    // как есть — будущий релиз без верхней папки не сломается.
-    let mut safe_names: Vec<Option<PathBuf>> = Vec::with_capacity(archive.len());
-    for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        safe_names.push(entry.enclosed_name().map(|p| p.to_owned()));
-    }
-    let all_names: Vec<&Path> = safe_names.iter().flatten().map(|p| p.as_path()).collect();
-    let strip_top = zip_has_common_top_dir(&all_names);
-
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        // Защита от path traversal внутри zip-архива.
-        let Some(safe_name) = safe_names[i].as_deref() else {
-            continue;
-        };
-        let rest = if strip_top {
-            // Корневая запись (сама верхняя папка) распаковке не подлежит.
-            match strip_zip_top_dir(safe_name) {
-                Some(p) => p,
-                None => continue,
-            }
-        } else {
-            safe_name.to_path_buf()
-        };
-        let out_path = target.join(&rest);
-        if entry.is_dir() {
-            fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
-        } else {
-            if let Some(parent) = out_path.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            let mut out = File::create(&out_path).map_err(extract_write_error)?;
-            std::io::copy(&mut entry, &mut out).map_err(extract_write_error)?;
-        }
-    }
-    let _ = fs::remove_file(&zip_path);
+    let zip_for_extract = zip_path.clone();
+    let target_for_extract = target.clone();
+    tokio::task::spawn_blocking(move || extract_scrcpy_zip(&zip_for_extract, &target_for_extract))
+        .await
+        .map_err(|e| format!("Сбой фоновой распаковки scrcpy: {e}"))??;
+    drop(_zip_guard);
 
     let bin = scrcpy_bin(&cfg.sdk_root);
     if !bin.exists() {
