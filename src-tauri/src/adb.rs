@@ -58,6 +58,60 @@ fn adb_target(cfg: &AppConfig, serial: Option<&str>) -> Command {
     cmd
 }
 
+/// Парсит вывод `adb devices` в пары (serial, state).
+pub fn parse_adb_devices_list(output: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in output.lines().skip(1) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        if let Some(serial) = parts.next() {
+            let state = parts.next().unwrap_or("unknown").to_string();
+            out.push((serial.to_string(), state));
+        }
+    }
+    out
+}
+
+/// Проверяет `serial` для одноустройственных команд adb.
+/// Если `serial` не задан и подключено >1 устройства, возвращает понятную ошибку со списком serial.
+fn resolve_device_serial(cfg: &AppConfig, serial: Option<&str>) -> Result<Option<String>, String> {
+    if let Some(s) = serial.map(|v| v.trim()).filter(|v| !v.is_empty()) {
+        return Ok(Some(s.to_string()));
+    }
+    let out = adb_cmd(cfg)
+        .args(["devices"])
+        .output()
+        .map_err(|e| format!("Не удалось запустить adb: {e}"))?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let list = parse_adb_devices_list(&String::from_utf8_lossy(&out.stdout));
+    if list.len() > 1 {
+        let formatted = list
+            .iter()
+            .map(|(s, st)| format!("{s} ({st})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let example = list
+            .iter()
+            .find(|(_, st)| st == "device")
+            .map(|(s, _)| s.as_str())
+            .unwrap_or(list[0].0.as_str());
+        return Err(format!(
+            "Подключено несколько устройств Android ({formatted}). Укажите serial явно (например, serial: \"{example}\")."
+        ));
+    }
+    Ok(list.into_iter().next().map(|(s, _)| s))
+}
+
+fn adb_target_checked(cfg: &AppConfig, serial: Option<&str>) -> Result<Command, String> {
+    let resolved = resolve_device_serial(cfg, serial)?;
+    Ok(adb_target(cfg, resolved.as_deref()))
+}
+
 pub fn list_devices(cfg: &AppConfig) -> Result<Vec<DeviceInfo>, String> {
     let out = adb_cmd(cfg)
         .args(["devices", "-l"])
@@ -292,7 +346,7 @@ pub fn install_apk(cfg: &AppConfig, serial: Option<&str>, apk_path: &str) -> Res
         return Err("Не указан путь к APK.".into());
     }
     validate_apk_file(p)?;
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["install", "-r", "-t", p])
         .output()
         .map_err(|e| format!("Ошибка запуска adb install: {e}"))?;
@@ -314,7 +368,7 @@ pub fn launch_package(cfg: &AppConfig, serial: Option<&str>, package: &str) -> R
     if pkg.is_empty() {
         return Err("Не указано имя пакета (например, com.example.app).".into());
     }
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"])
         .output()
         .map_err(|e| format!("Не удалось запустить '{pkg}': {e}"))?;
@@ -337,7 +391,7 @@ pub fn launch_package(cfg: &AppConfig, serial: Option<&str>, package: &str) -> R
 
 pub fn clear_package(cfg: &AppConfig, serial: Option<&str>, package: &str) -> Result<String, String> {
     let pkg = package.trim();
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["shell", "pm", "clear", pkg])
         .output()
         .map_err(|e| format!("Не удалось очистить данные '{pkg}': {e}"))?;
@@ -360,7 +414,7 @@ pub fn send_key(cfg: &AppConfig, serial: Option<&str>, key: &str) -> Result<Stri
         "vol_down" => "25",
         other => other,
     };
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["shell", "input", "keyevent", code])
         .output()
         .map_err(|e| format!("Ошибка отправки клавиши: {e}"))?;
@@ -371,7 +425,7 @@ pub fn send_key(cfg: &AppConfig, serial: Option<&str>, key: &str) -> Result<Stri
 }
 
 pub fn tap(cfg: &AppConfig, serial: Option<&str>, x: i32, y: i32) -> Result<String, String> {
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["shell", "input", "tap", &x.to_string(), &y.to_string()])
         .output()
         .map_err(|e| format!("Ошибка tap: {e}"))?;
@@ -390,7 +444,7 @@ pub fn swipe(
     y2: i32,
     duration_ms: u32,
 ) -> Result<String, String> {
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args([
             "shell",
             "input",
@@ -428,9 +482,11 @@ pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<S
     if text.is_empty() {
         return Ok("Пустая строка — нечего отправлять.".into());
     }
+    let resolved = resolve_device_serial(cfg, serial)?;
+    let target = resolved.as_deref();
     if text.is_ascii() {
         let encoded = escape_adb_ascii(text);
-        let out = adb_target(cfg, serial)
+        let out = adb_target(cfg, target)
             .args(["shell", "input", "text", &encoded])
             .output()
             .map_err(|e| format!("Ошибка ввода текста: {e}"))?;
@@ -442,7 +498,7 @@ pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<S
 
     // Кириллица / Unicode: стандартный `adb shell input text` её теряет.
     // 1) Пробуем ADBKeyboard (если включена в системе) — самый надёжный способ.
-    let ime_out = adb_target(cfg, serial)
+    let ime_out = adb_target(cfg, target)
         .args(["shell", "ime", "list", "-s"])
         .output()
         .ok();
@@ -452,7 +508,7 @@ pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<S
         .unwrap_or(false);
     if has_adb_kb {
         let b64 = BASE64.encode(text.as_bytes());
-        let out = adb_target(cfg, serial)
+        let out = adb_target(cfg, target)
             .args(["shell", "am", "broadcast", "-a", "ADB_INPUT_B64", "--es", "msg", &b64])
             .output()
             .map_err(|e| format!("Ошибка отправки Unicode через ADBKeyboard: {e}"))?;
@@ -462,7 +518,7 @@ pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<S
     }
 
     // 2) Фолбэк: попытка через буфер обмена Android + KEYCODE_PASTE (279).
-    let clip = adb_target(cfg, serial)
+    let clip = adb_target(cfg, target)
         .args(["shell", "cmd", "clipboard", "set-text", text])
         .output();
     if let Ok(c) = clip {
@@ -472,7 +528,7 @@ pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<S
             String::from_utf8_lossy(&c.stderr)
         );
         if c.status.success() && !combined.to_lowercase().contains("exception") && !combined.to_lowercase().contains("error") {
-            let paste = adb_target(cfg, serial)
+            let paste = adb_target(cfg, target)
                 .args(["shell", "input", "keyevent", "279"])
                 .output();
             if let Ok(p) = paste {
@@ -490,7 +546,7 @@ pub fn input_text(cfg: &AppConfig, serial: Option<&str>, text: &str) -> Result<S
 }
 
 pub fn screenshot_base64(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["exec-out", "screencap", "-p"])
         .output()
         .map_err(|e| format!("Не удалось снять скриншот: {e}"))?;
@@ -501,11 +557,13 @@ pub fn screenshot_base64(cfg: &AppConfig, serial: Option<&str>) -> Result<String
 }
 
 pub fn dump_ui_xml(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {
-    let _ = adb_target(cfg, serial)
+    let resolved = resolve_device_serial(cfg, serial)?;
+    let target = resolved.as_deref();
+    let _ = adb_target(cfg, target)
         .args(["shell", "uiautomator", "dump", "/sdcard/pos_droid_ui.xml"])
         .output()
         .map_err(|e| format!("Не удалось выполнить uiautomator dump: {e}"))?;
-    let out = adb_target(cfg, serial)
+    let out = adb_target(cfg, target)
         .args(["shell", "cat", "/sdcard/pos_droid_ui.xml"])
         .output()
         .map_err(|e| format!("Не удалось прочитать дамп интерфейса: {e}"))?;
@@ -522,7 +580,7 @@ pub fn read_logcat(
     package_filter: Option<&str>,
 ) -> Result<Vec<LogEntry>, String> {
     let limit = lines.clamp(20, 2000);
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["logcat", "-d", "-v", "time", "-t", &limit.to_string()])
         .output()
         .map_err(|e| format!("Не удалось прочитать logcat: {e}"))?;
@@ -689,7 +747,7 @@ pub fn dump_ui_compact(cfg: &AppConfig, serial: Option<&str>) -> Result<Vec<UiEl
 }
 
 pub fn clear_logcat(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {
-    let out = adb_target(cfg, serial)
+    let out = adb_target_checked(cfg, serial)?
         .args(["logcat", "-c"])
         .output()
         .map_err(|e| format!("Не удалось очистить logcat: {e}"))?;
@@ -714,7 +772,9 @@ pub fn tap_by_text(
         return Err("Укажите text или resource_id для поиска элемента.".into());
     }
 
-    let elements = dump_ui_compact(cfg, serial)?;
+    let resolved = resolve_device_serial(cfg, serial)?;
+    let target = resolved.as_deref();
+    let elements = dump_ui_compact(cfg, target)?;
     let matches: Vec<&UiElement> = elements
         .iter()
         .filter(|el| {
@@ -741,7 +801,7 @@ pub fn tap_by_text(
 
     let idx = match_index.unwrap_or(0).min(matches.len() - 1);
     let el = matches[idx];
-    let msg = tap(cfg, serial, el.center[0], el.center[1])?;
+    let msg = tap(cfg, target, el.center[0], el.center[1])?;
     Ok(serde_json::json!({
         "message": msg,
         "element": el,
@@ -749,9 +809,31 @@ pub fn tap_by_text(
     }))
 }
 
+pub fn tap_by_index(
+    cfg: &AppConfig,
+    serial: Option<&str>,
+    index: usize,
+) -> Result<serde_json::Value, String> {
+    let resolved = resolve_device_serial(cfg, serial)?;
+    let target = resolved.as_deref();
+    let elements = dump_ui_compact(cfg, target)?;
+    let Some(el) = elements.get(index) else {
+        return Err(format!(
+            "Элемент с индексом [{index}] не найден. Всего видимых элементов: {}.",
+            elements.len()
+        ));
+    };
+    let msg = tap(cfg, target, el.center[0], el.center[1])?;
+    Ok(serde_json::json!({
+        "message": msg,
+        "element": el,
+        "total": elements.len(),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_ui_xml_compact;
+    use super::{parse_adb_devices_list, parse_ui_xml_compact};
 
     #[test]
     fn compact_ui_skips_empty_layouts_and_decodes_entities() {
@@ -770,5 +852,14 @@ mod tests {
         assert!(els[0].clickable);
         assert!(els[1].editable);
         assert_eq!(els[1].desc, "Поле имени");
+    }
+
+    #[test]
+    fn parses_multiple_adb_devices() {
+        let out = "List of devices attached\nemulator-5554\tdevice\nRF8M123\tunauthorized\n\n";
+        let list = parse_adb_devices_list(out);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0], ("emulator-5554".into(), "device".into()));
+        assert_eq!(list[1], ("RF8M123".into(), "unauthorized".into()));
     }
 }

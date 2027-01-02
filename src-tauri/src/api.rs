@@ -276,6 +276,12 @@ struct TapTextBody {
     index: Option<usize>,
 }
 
+#[derive(Deserialize)]
+struct TapIndexBody {
+    serial: Option<String>,
+    index: usize,
+}
+
 async fn logs_clear(
     State(state): State<ApiState>,
     headers: HeaderMap,
@@ -314,6 +320,21 @@ async fn ui_dump(
             Ok(xml) => ok_json(json!({ "xml": xml })),
             Err(e) => err_json(e),
         }
+    }
+}
+
+async fn tap_index(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<TapIndexBody>,
+) -> (StatusCode, Json<Value>) {
+    let cfg = current_cfg(&state);
+    if let Err(e) = check_auth(&headers, &cfg.api_token) {
+        return e;
+    }
+    match adb::tap_by_index(&cfg, body.serial.as_deref(), body.index) {
+        Ok(res) => ok_json(res),
+        Err(e) => err_json(e),
     }
 }
 
@@ -460,6 +481,7 @@ pub async fn start_local_api(config: Arc<RwLock<AppConfig>>) {
         .route("/api/ui", get(ui_dump))
         .route("/api/tap", post(tap))
         .route("/api/tap-text", post(tap_text))
+        .route("/api/tap-index", post(tap_index))
         .route("/api/swipe", post(swipe))
         .route("/api/type", post(input_text))
         .route("/api/key", post(key_event))
