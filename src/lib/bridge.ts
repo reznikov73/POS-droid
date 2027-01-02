@@ -6,6 +6,7 @@ import type {
   HttpConnection,
   LogEntry,
   PathValidation,
+  ScrcpyStatus,
   SdkPreset,
 } from './types';
 
@@ -119,6 +120,11 @@ export const API_ENDPOINTS: ApiEndpointSpec[] = [
     path: '/api/scrcpy',
     summary: 'Зеркалирование экрана реального телефона (scrcpy)',
     body: { serial: '1587e983' },
+  },
+  {
+    method: 'POST',
+    path: '/api/scrcpy/install',
+    summary: 'Скачать и установить последний scrcpy с GitHub в папку SDK',
   },
   {
     method: 'POST',
@@ -311,6 +317,23 @@ export class PosDroidClient {
         method: 'POST',
         body: JSON.stringify({ serial }),
       });
+    }
+    throw new Error('Сначала подключитесь к POS Droid.');
+  }
+
+  async getScrcpyStatus(): Promise<ScrcpyStatus> {
+    if (this.mode === 'tauri') {
+      return this.invoke<ScrcpyStatus>('scrcpy_status');
+    }
+    throw new Error('Статус scrcpy доступен в настольной версии POS Droid (Windows).');
+  }
+
+  async installScrcpy(): Promise<string> {
+    if (this.mode === 'tauri') {
+      return this.invoke<string>('install_scrcpy');
+    }
+    if (this.mode === 'http' && this.http) {
+      return httpRequest<string>(this.http, '/api/scrcpy/install', { method: 'POST' });
     }
     throw new Error('Сначала подключитесь к POS Droid.');
   }

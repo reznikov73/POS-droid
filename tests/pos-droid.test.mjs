@@ -208,3 +208,39 @@ test('POS Droid отдаёт поля совместимости окружен�
   assert.ok(adbRs.includes('b"MZ"'), 'validate_apk_file должен отклонять Windows PE/exe');
   assert.ok(adbRs.includes('b"PK"'), 'validate_apk_file должен проверять ZIP-сигнатуру PK');
 });
+
+test('POS Droid v0.2.3: автоустановка scrcpy с GitHub и кнопка в «Компонентах SDK»', () => {
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const scrcpyRs = read('src-tauri/src/scrcpy.rs');
+  const libRs = read('src-tauri/src/lib.rs');
+  const apiRs = read('src-tauri/src/api.rs');
+  const adbRs = read('src-tauri/src/adb.rs');
+  const bridge = read('src/lib/bridge.ts');
+  const setupView = read('src/components/SetupView.tsx');
+  const appTsx = read('src/App.tsx');
+
+  // Rust: скачивание последнего релиза scrcpy с GitHub в папку SDK.
+  assert.match(scrcpyRs, /pub async fn download_scrcpy/);
+  assert.match(scrcpyRs, /pub fn scrcpy_status/);
+  assert.match(scrcpyRs, /scrcpy-win64-/);
+  assert.match(scrcpyRs, /strip_zip_top_dir/);
+  assert.match(scrcpyRs, /enclosed_name/);
+  assert.ok(!scrcpyRs.includes('Command::new('), 'scrcpy.rs должен использовать silent_command');
+  assert.ok(!scrcpyRs.includes('setx'), 'Установка scrcpy не должна использовать setx');
+
+  // Команды Tauri и HTTP-эндпоинт.
+  assert.match(libRs, /fn scrcpy_status/);
+  assert.match(libRs, /async fn install_scrcpy/);
+  assert.match(apiRs, /\/api\/scrcpy\/install/);
+
+  // Понятная подсказка при отсутствии scrcpy.
+  assert.match(adbRs, /Установить scrcpy/);
+
+  // Фронтенд: клиент, статус и кнопка установки.
+  assert.match(bridge, /getScrcpyStatus/);
+  assert.match(bridge, /installScrcpy/);
+  assert.ok(bridge.includes('/api/scrcpy/install'), 'bridge.ts должен знать эндпоинт /api/scrcpy/install');
+  assert.match(appTsx, /handleInstallScrcpy/);
+  assert.match(setupView, /onInstallScrcpy/);
+  assert.match(setupView, /Установить scrcpy/);
+});

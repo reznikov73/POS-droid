@@ -3,6 +3,7 @@ pub mod api;
 pub mod config;
 pub mod env_check;
 pub mod paths;
+pub mod scrcpy;
 pub mod sdk;
 pub mod win_env;
 
@@ -160,6 +161,38 @@ fn start_avd(
 #[tauri::command]
 fn launch_scrcpy(state: State<ManagedConfig>, serial: Option<String>) -> Result<String, String> {
     adb::launch_scrcpy(&read_cfg(&state), serial.as_deref())
+}
+
+#[tauri::command]
+fn scrcpy_status(state: State<ManagedConfig>) -> scrcpy::ScrcpyStatus {
+    scrcpy::scrcpy_status(&read_cfg(&state))
+}
+
+#[tauri::command]
+async fn install_scrcpy(
+    app: tauri::AppHandle,
+    state: State<'_, ManagedConfig>,
+    progress_state: State<'_, ManagedProgress>,
+) -> Result<String, String> {
+    let cfg = read_cfg(&state);
+    let shared = progress_state.0.clone();
+    set_progress(
+        &shared,
+        Some(sdk::InstallProgress {
+            step: "download".into(),
+            percent: 2,
+            message: "Подготовка к установке scrcpy…".into(),
+        }),
+    );
+    let res = scrcpy::download_scrcpy(&cfg, |progress| {
+        set_progress(&shared, Some(progress.clone()));
+        let _ = app.emit("sdk-progress", progress);
+    })
+    .await;
+    if res.is_err() {
+        set_progress(&shared, None);
+    }
+    res
 }
 
 #[tauri::command]
@@ -429,6 +462,8 @@ pub fn run() {
             start_avd,
             stop_device,
             launch_scrcpy,
+            scrcpy_status,
+            install_scrcpy,
             clear_logcat,
             install_apk,
             launch_package,

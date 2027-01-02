@@ -31,6 +31,7 @@ Authorization: Bearer <apiToken>
 | `GET` | `/api/devices` | — | Подключённые эмуляторы и реальные телефоны (`adb devices -l`) |
 | `POST` | `/api/avd/start` | `{ "avd": "Pixel_34", "ram_mb": 3072, "headless": false, "cold_boot": false, "wipe_data": false }` | Запуск AVD (поддерживает Cold Boot и Wipe Data) |
 | `POST` | `/api/scrcpy` | `{ "serial": "1587e983" }` | Запуск окна зеркалирования `scrcpy` для телефона |
+| `POST` | `/api/scrcpy/install` | — | Скачать и установить последний `scrcpy` с GitHub в `<папка_SDK>\scrcpy` (требуется Bearer-токен) |
 | `POST` | `/api/avd/stop` | `{ "serial": "emulator-5554" }` | Остановка запущенного эмулятора |
 | `POST` | `/api/install` | `{ "serial": "emulator-5554", "apk_path": "C:\\app\\debug.apk" }` | Установка или обновление APK (`adb install -r -t`) |
 | `POST` | `/api/launch` | `{ "serial": "emulator-5554", "package": "ru.example.app" }` | Запуск стартовой Activity пакета |

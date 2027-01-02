@@ -94,3 +94,9 @@ export interface InstallProgress {
   percent: number;
   message: string;
 }
+
+export interface ScrcpyStatus {
+  installed: boolean;
+  path: string;
+  version: string | null;
+}

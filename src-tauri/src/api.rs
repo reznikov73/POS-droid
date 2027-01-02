@@ -1,6 +1,7 @@
 use crate::adb;
 use crate::config::AppConfig;
 use crate::env_check::inspect_environment;
+use crate::scrcpy;
 use axum::{
     extract::{Query, State},
     http::{HeaderMap, StatusCode},
@@ -121,6 +122,17 @@ async fn scrcpy_launch(
         return e;
     }
     match adb::launch_scrcpy(&cfg, body.serial.as_deref()) {
+        Ok(msg) => ok_json(msg),
+        Err(e) => err_json(e),
+    }
+}
+
+async fn scrcpy_install(State(state): State<ApiState>, headers: HeaderMap) -> (StatusCode, Json<Value>) {
+    let cfg = current_cfg(&state);
+    if let Err(e) = check_auth(&headers, &cfg.api_token) {
+        return e;
+    }
+    match scrcpy::download_scrcpy(&cfg, |_| {}).await {
         Ok(msg) => ok_json(msg),
         Err(e) => err_json(e),
     }
@@ -438,6 +450,7 @@ pub async fn start_local_api(config: Arc<RwLock<AppConfig>>) {
         .route("/api/avd/start", post(avd_start))
         .route("/api/avd/stop", post(avd_stop))
         .route("/api/scrcpy", post(scrcpy_launch))
+        .route("/api/scrcpy/install", post(scrcpy_install))
         .route("/api/install", post(install))
         .route("/api/launch", post(launch))
         .route("/api/clear", post(clear))

@@ -26,6 +26,7 @@ import type {
   InstallProgress,
   LogEntry,
   NavSection,
+  ScrcpyStatus,
 } from './lib/types';
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: typeof Smartphone }[] = [
@@ -50,6 +51,7 @@ export function App() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
   const [sdkBusy, setSdkBusy] = useState(false);
+  const [scrcpyStatus, setScrcpyStatus] = useState<ScrcpyStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [dropHover, setDropHover] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'error' } | null>(null);
@@ -128,6 +130,9 @@ export function App() {
     try {
       const data = await client.getStatus();
       applyStatus(data);
+      if (client.mode === 'tauri') {
+        client.getScrcpyStatus().then(setScrcpyStatus).catch(() => setScrcpyStatus(null));
+      }
     } catch (e) {
       showNotice(humanizeError(e), 'error');
     } finally {
@@ -144,6 +149,9 @@ export function App() {
     try {
       const data = await client.getStatus();
       applyStatus(data);
+      if (client.mode === 'tauri') {
+        client.getScrcpyStatus().then(setScrcpyStatus).catch(() => setScrcpyStatus(null));
+      }
     } catch {
       // Фоновый опрос не показывает баннер ошибки.
     } finally {
@@ -220,6 +228,21 @@ export function App() {
       setSdkBusy(true);
       try {
         const msg = await client.installPackages(packages);
+        const p = await client.getInstallProgress();
+        if (p) setInstallProgress(p);
+        await refreshAll();
+        return msg;
+      } finally {
+        setSdkBusy(false);
+      }
+    });
+  };
+
+  const handleInstallScrcpy = () => {
+    void runAction(async () => {
+      setSdkBusy(true);
+      try {
+        const msg = await client.installScrcpy();
         const p = await client.getInstallProgress();
         if (p) setInstallProgress(p);
         await refreshAll();
@@ -501,6 +524,8 @@ export function App() {
               }
               onDownloadTools={handleDownloadTools}
               onInstallPreset={handleInstallPreset}
+              scrcpyStatus={scrcpyStatus}
+              onInstallScrcpy={handleInstallScrcpy}
               onClearCache={() => void runAction(() => client.clearCache())}
               onSyncEnv={() => void runAction(() => client.syncWindowsEnv())}
               onOpenDevices={() => setSection('devices')}

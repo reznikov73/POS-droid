@@ -217,7 +217,13 @@ pub fn start_avd(cfg: &AppConfig, name: &str, ram_mb: Option<u32>, headless: boo
 
 /// Открывает окно `scrcpy` для зеркалирования и управления реальным телефоном.
 pub fn launch_scrcpy(cfg: &AppConfig, serial: Option<&str>) -> Result<String, String> {
-    let bin = resolve_tool(scrcpy_bin(&cfg.sdk_root), "scrcpy");
+    let sdk_bin = scrcpy_bin(&cfg.sdk_root);
+    if !sdk_bin.exists() && crate::scrcpy::find_scrcpy_in_path().is_none() {
+        return Err(
+            "scrcpy не установлен. Откройте раздел «Компоненты SDK» и нажмите «Установить scrcpy» — файлы скачаются с GitHub автоматически.".into(),
+        );
+    }
+    let bin = resolve_tool(sdk_bin, "scrcpy");
     let mut cmd = silent_command(bin);
     cmd.env("ANDROID_SDK_ROOT", &cfg.sdk_root);
     let label = if let Some(s) = serial.filter(|s| !s.trim().is_empty()) {
@@ -232,7 +238,7 @@ pub fn launch_scrcpy(cfg: &AppConfig, serial: Option<&str>) -> Result<String, St
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| {
-            format!("Не удалось запустить scrcpy ({e}). Убедитесь, что scrcpy установлен в SDK или доступен в PATH.")
+            format!("Не удалось запустить scrcpy ({e}). Убедитесь, что scrcpy установлен в SDK или доступен в PATH, либо установите его: «Компоненты SDK» → «Установить scrcpy».")
         })?;
     Ok(format!("Запущено зеркалирование scrcpy для {label}."))
 }

@@ -6,11 +6,12 @@ import {
   FolderOpen,
   HardDrive,
   Loader2,
+  Smartphone,
   Trash2,
 } from 'lucide-react';
 import { SDK_PRESETS, validateAndroidPathLocal } from '../lib/bridge';
 import { computeSetupStatus } from '../lib/setupState';
-import type { AppConfig, BackendMode, EnvironmentReport, InstallProgress } from '../lib/types';
+import type { AppConfig, BackendMode, EnvironmentReport, InstallProgress, ScrcpyStatus } from '../lib/types';
 
 interface SetupViewProps {
   mode: BackendMode;
@@ -19,9 +20,11 @@ interface SetupViewProps {
   avdsCount: number;
   progress: InstallProgress | null;
   busy: boolean;
+  scrcpyStatus: ScrcpyStatus | null;
   onSavePaths: (sdkRoot: string, avdHome: string) => void;
   onDownloadTools: () => void;
   onInstallPreset: (packages: string[]) => void;
+  onInstallScrcpy: () => void;
   onClearCache: () => void;
   onSyncEnv: () => void;
   onOpenDevices: () => void;
@@ -34,9 +37,11 @@ export function SetupView({
   avdsCount,
   progress,
   busy,
+  scrcpyStatus,
   onSavePaths,
   onDownloadTools,
   onInstallPreset,
+  onInstallScrcpy,
   onClearCache,
   onSyncEnv,
   onOpenDevices,
@@ -357,6 +362,64 @@ export function SetupView({
         </div>
       </section>
 
+      <section className="rounded-lg border border-slate-200/90 bg-white p-3 dark:border-[#1f2733] dark:bg-[#131922]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-900 dark:text-slate-100">
+              <Smartphone className="h-3.5 w-3.5 text-slate-400" />
+              scrcpy — зеркалирование телефона
+            </div>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+              Показывает экран реального телефона по USB/Wi-Fi. Скачивается с GitHub (~30 МБ)
+              прямо в папку SDK — без ручной установки.
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px]">
+              <span
+                className={
+                  scrcpyStatus?.installed
+                    ? 'font-medium text-[#16a34a] dark:text-[#4ade80]'
+                    : 'font-medium text-slate-500 dark:text-slate-400'
+                }
+              >
+                {scrcpyStatus?.installed
+                  ? `Установлен${scrcpyStatus.version ? ` · ${scrcpyStatus.version}` : ''}`
+                  : mode === 'tauri'
+                    ? 'Не найден'
+                    : 'Windows'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[10.5px] break-all text-slate-500 dark:text-slate-400">
+                {scrcpyStatus?.path || `${sdkRoot}\\scrcpy\\scrcpy.exe`}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy || mode !== 'tauri'}
+            onClick={onInstallScrcpy}
+            title={
+              mode !== 'tauri'
+                ? 'Установка scrcpy доступна в настольной версии POS Droid (Windows).'
+                : undefined
+            }
+            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11.5px] font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 ${
+              !scrcpyStatus?.installed
+                ? 'bg-[#22a06b] text-white hover:bg-[#1c8a5c]'
+                : 'border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-[#242f3d] dark:text-slate-200 dark:hover:bg-[#1a222f]'
+            }`}
+          >
+            {scrcpyStatus?.installed ? (
+              <Check className="h-3 w-3 text-[#22a06b]" />
+            ) : busy ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Download className="h-3 w-3" />
+            )}
+            {scrcpyStatus?.installed ? 'Переустановить scrcpy' : 'Установить scrcpy'}
+          </button>
+        </div>
+      </section>
+
       <section className="overflow-x-auto rounded-lg border border-slate-200/90 bg-white dark:border-[#1f2733] dark:bg-[#131922]">
         <table className="w-full text-left text-[11.5px]">
           <thead className="border-b border-slate-200/90 text-[11px] font-medium text-slate-500 dark:border-[#1f2733] dark:text-slate-400">
@@ -372,31 +435,31 @@ export function SetupView({
                 {
                   name: 'adb (platform-tools)',
                   installed: false,
-                  path: `${sdkRoot}\platform-tools\adb.exe`,
+                  path: `${sdkRoot}\\platform-tools\\adb.exe`,
                   version: null,
                 },
                 {
                   name: 'emulator',
                   installed: false,
-                  path: `${sdkRoot}\emulator\emulator.exe`,
+                  path: `${sdkRoot}\\emulator\\emulator.exe`,
                   version: null,
                 },
                 {
                   name: 'sdkmanager (cmdline-tools)',
                   installed: false,
-                  path: `${sdkRoot}\cmdline-tools\latest\bin\sdkmanager.bat`,
+                  path: `${sdkRoot}\\cmdline-tools\\latest\\bin\\sdkmanager.bat`,
                   version: null,
                 },
                 {
                   name: 'avdmanager (cmdline-tools)',
                   installed: false,
-                  path: `${sdkRoot}\cmdline-tools\latest\bin\avdmanager.bat`,
+                  path: `${sdkRoot}\\cmdline-tools\\latest\\bin\\avdmanager.bat`,
                   version: null,
                 },
                 {
                   name: 'scrcpy (телефон по USB/Wi-Fi)',
                   installed: false,
-                  path: `${sdkRoot}\scrcpy\scrcpy.exe`,
+                  path: `${sdkRoot}\\scrcpy\\scrcpy.exe`,
                   version: null,
                 },
               ]
@@ -443,7 +506,7 @@ export function SetupView({
               <td className="px-3 py-1.5 font-mono text-[10.5px] break-all text-slate-500 dark:text-slate-400">
                 {setup.hasImages
                   ? environment?.installedImages.join(', ')
-                  : `${sdkRoot}\system-images\android-34\google_apis\x86_64`}
+                  : `${sdkRoot}\\system-images\\android-34\\google_apis\\x86_64`}
               </td>
             </tr>
           </tbody>
